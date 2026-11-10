@@ -9,6 +9,7 @@ const Color _blue = Color(0xFF2563EB);
 const Color _ink = Color(0xFF15233B);
 const Color _muted = Color(0xFF8192AE);
 const Color _pageBackground = Color(0xFFF5F8FC);
+const double _donutGap = 0.035;
 
 class HomePage extends StatefulWidget {
   final String userEmail;
@@ -371,18 +372,34 @@ class _StatisticCard extends StatelessWidget {
   }
 }
 
-class _DistributionCard extends StatelessWidget {
+class _DistributionCard extends StatefulWidget {
   const _DistributionCard();
 
+  @override
+  State<_DistributionCard> createState() => _DistributionCardState();
+}
+
+class _DistributionCardState extends State<_DistributionCard> {
   static const List<_CategoryData> _categories = [
-    _CategoryData('Eletrônicos', '25', Color(0xFF2563EB)),
-    _CategoryData('Documentos', '16', Color(0xFF5C9BFF)),
-    _CategoryData('Vestuário', '13', Color(0xFF8FBCFF)),
-    _CategoryData('Outros', '20', Color(0xFFBED9FF)),
+    _CategoryData('Eletrônicos', 25, Color(0xFF2563EB)),
+    _CategoryData('Documentos', 16, Color(0xFF5C9BFF)),
+    _CategoryData('Vestuário', 13, Color(0xFF8FBCFF)),
+    _CategoryData('Outros', 20, Color(0xFFBED9FF)),
   ];
+
+  int? _selectedCategory;
+
+  void _selectCategory(int? index) {
+    setState(() {
+      _selectedCategory = _selectedCategory == index ? null : index;
+    });
+  }
 
   @override
   Widget build(BuildContext context) {
+    final selectedCategory = _selectedCategory == null
+        ? null
+        : _categories[_selectedCategory!];
     return _DashboardCard(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -398,30 +415,85 @@ class _DistributionCard extends StatelessWidget {
               children: [
                 Expanded(
                   flex: 5,
-                  child: CustomPaint(
-                    painter: _DonutChartPainter(
-                      values: const [25, 16, 13, 20],
-                      colors: _categories
-                          .map((category) => category.color)
-                          .toList(),
-                    ),
-                    child: const Center(
-                      child: Column(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Text(
-                            '25',
-                            style: TextStyle(
-                              color: _ink,
-                              fontSize: 17,
-                              fontWeight: FontWeight.w700,
+                  child: LayoutBuilder(
+                    builder: (context, constraints) => GestureDetector(
+                      key: const ValueKey('distribution-donut'),
+                      behavior: HitTestBehavior.opaque,
+                      onTapUp: (details) {
+                        final size = constraints.biggest;
+                        final localPosition = details.localPosition;
+                        final center = Offset(size.width / 2, size.height / 2);
+                        final side = math.min(size.width, size.height) * 0.82;
+                        final radius = (localPosition - center).distance;
+                        final ringWidth = side * 0.22;
+                        if (radius < side / 2 - ringWidth / 2 ||
+                            radius > side / 2 + ringWidth / 2) {
+                          _selectCategory(null);
+                          return;
+                        }
+
+                        var angle = math.atan2(
+                          localPosition.dy - center.dy,
+                          localPosition.dx - center.dx,
+                        );
+                        angle =
+                            (angle + math.pi / 2 + math.pi * 2) % (math.pi * 2);
+                        var start = 0.0;
+                        final total = _categories.fold<int>(
+                          0,
+                          (sum, category) => sum + category.count,
+                        );
+                        for (
+                          var index = 0;
+                          index < _categories.length;
+                          index++
+                        ) {
+                          final availableAngle =
+                              math.pi * 2 - _donutGap * _categories.length;
+                          final sweep =
+                              _categories[index].count / total * availableAngle;
+                          if (angle >= start && angle <= start + sweep) {
+                            _selectCategory(index);
+                            return;
+                          }
+                          start += sweep + _donutGap;
+                        }
+                        _selectCategory(null);
+                      },
+                      child: SizedBox.expand(
+                        child: CustomPaint(
+                          painter: _DonutChartPainter(
+                            values: _categories
+                                .map((category) => category.count.toDouble())
+                                .toList(),
+                            colors: _categories
+                                .map((category) => category.color)
+                                .toList(),
+                            selectedIndex: _selectedCategory,
+                          ),
+                          child: Center(
+                            child: Column(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Text(
+                                  '${selectedCategory?.count ?? 74}',
+                                  style: const TextStyle(
+                                    color: _ink,
+                                    fontSize: 17,
+                                    fontWeight: FontWeight.w700,
+                                  ),
+                                ),
+                                Text(
+                                  selectedCategory?.name ?? 'itens',
+                                  style: const TextStyle(
+                                    color: _muted,
+                                    fontSize: 7,
+                                  ),
+                                ),
+                              ],
                             ),
                           ),
-                          Text(
-                            'Eletrônicos',
-                            style: TextStyle(color: _muted, fontSize: 7),
-                          ),
-                        ],
+                        ),
                       ),
                     ),
                   ),
@@ -431,43 +503,46 @@ class _DistributionCard extends StatelessWidget {
                   flex: 6,
                   child: Column(
                     mainAxisAlignment: MainAxisAlignment.center,
-                    children: _categories
-                        .map(
-                          (category) => Padding(
-                            padding: const EdgeInsets.symmetric(vertical: 5),
-                            child: Row(
-                              children: [
-                                Container(
-                                  width: 10,
-                                  height: 10,
-                                  decoration: BoxDecoration(
-                                    color: category.color,
-                                    shape: BoxShape.circle,
-                                  ),
+                    children: _categories.asMap().entries.map((entry) {
+                      final category = entry.value;
+                      return Padding(
+                        padding: const EdgeInsets.symmetric(vertical: 5),
+                        child: InkWell(
+                          onTap: () => _selectCategory(entry.key),
+                          borderRadius: BorderRadius.circular(8),
+                          child: Row(
+                            children: [
+                              Container(
+                                width: 10,
+                                height: 10,
+                                decoration: BoxDecoration(
+                                  color: category.color,
+                                  shape: BoxShape.circle,
                                 ),
-                                const SizedBox(width: 8),
-                                Expanded(
-                                  child: Text(
-                                    category.name,
-                                    style: const TextStyle(
-                                      color: Color(0xFF52627D),
-                                      fontSize: 10,
-                                    ),
-                                  ),
-                                ),
-                                Text(
-                                  category.count,
+                              ),
+                              const SizedBox(width: 8),
+                              Expanded(
+                                child: Text(
+                                  category.name,
                                   style: const TextStyle(
-                                    color: _ink,
+                                    color: Color(0xFF52627D),
                                     fontSize: 10,
-                                    fontWeight: FontWeight.w600,
                                   ),
                                 ),
-                              ],
-                            ),
+                              ),
+                              Text(
+                                '${category.count}',
+                                style: const TextStyle(
+                                  color: _ink,
+                                  fontSize: 10,
+                                  fontWeight: FontWeight.w600,
+                                ),
+                              ),
+                            ],
                           ),
-                        )
-                        .toList(),
+                        ),
+                      );
+                    }).toList(),
                   ),
                 ),
               ],
@@ -481,14 +556,21 @@ class _DistributionCard extends StatelessWidget {
 
 class _CategoryData {
   final String name;
-  final String count;
+  final int count;
   final Color color;
 
   const _CategoryData(this.name, this.count, this.color);
 }
 
-class _LocationsCard extends StatelessWidget {
+class _LocationsCard extends StatefulWidget {
   const _LocationsCard();
+
+  @override
+  State<_LocationsCard> createState() => _LocationsCardState();
+}
+
+class _LocationsCardState extends State<_LocationsCard> {
+  int? _selectedLocation;
 
   @override
   Widget build(BuildContext context) {
@@ -513,10 +595,60 @@ class _LocationsCard extends StatelessWidget {
             ],
           ),
           const SizedBox(height: 8),
-          const SizedBox(
+          SizedBox(
+            key: const ValueKey('locations-chart'),
             height: 175,
             width: double.infinity,
-            child: CustomPaint(painter: _LocationsChartPainter()),
+            child: LayoutBuilder(
+              builder: (context, constraints) => GestureDetector(
+                behavior: HitTestBehavior.opaque,
+                onTapDown: (details) {
+                  const left = 25.0;
+                  const right = 3.0;
+                  const top = 9.0;
+                  const bottom = 25.0;
+                  final chartWidth = constraints.maxWidth - left - right;
+                  if (details.localPosition.dx < left ||
+                      details.localPosition.dx > constraints.maxWidth - right ||
+                      details.localPosition.dy < top ||
+                      details.localPosition.dy >
+                          constraints.maxHeight - bottom) {
+                    setState(() => _selectedLocation = null);
+                    return;
+                  }
+                  final groupWidth =
+                      chartWidth / _LocationsChartPainter.locationLabels.length;
+                  final index = ((details.localPosition.dx - left) / groupWidth)
+                      .floor()
+                      .clamp(
+                        0,
+                        _LocationsChartPainter.locationLabels.length - 1,
+                      )
+                      .toInt();
+                  setState(() {
+                    _selectedLocation = _selectedLocation == index
+                        ? null
+                        : index;
+                  });
+                },
+                child: Semantics(
+                  key: const ValueKey('locations-chart-semantics'),
+                  container: true,
+                  label: _selectedLocation == null
+                      ? ''
+                      : '${_LocationsChartPainter.locationLabels[_selectedLocation!]}: '
+                            '${_LocationsChartPainter.lostValues[_selectedLocation!]} '
+                            'itens perdidos, '
+                            '${_LocationsChartPainter.foundValues[_selectedLocation!]} '
+                            'encontrados',
+                  child: CustomPaint(
+                    painter: _LocationsChartPainter(
+                      selectedIndex: _selectedLocation,
+                    ),
+                  ),
+                ),
+              ),
+            ),
           ),
         ],
       ),
@@ -655,8 +787,13 @@ class _LegendDot extends StatelessWidget {
 class _DonutChartPainter extends CustomPainter {
   final List<double> values;
   final List<Color> colors;
+  final int? selectedIndex;
 
-  _DonutChartPainter({required this.values, required this.colors});
+  _DonutChartPainter({
+    required this.values,
+    required this.colors,
+    required this.selectedIndex,
+  });
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -669,33 +806,48 @@ class _DonutChartPainter extends CustomPainter {
     final total = values.fold<double>(0, (sum, value) => sum + value);
     var startAngle = -math.pi / 2;
     for (var index = 0; index < values.length; index++) {
-      final sweepAngle = values[index] / total * math.pi * 2;
+      final availableAngle = math.pi * 2 - _donutGap * values.length;
+      final sweepAngle = values[index] / total * availableAngle;
+      final isSelected = selectedIndex == index;
+      final offset = isSelected
+          ? Offset(
+              math.cos(startAngle + sweepAngle / 2) * 5,
+              math.sin(startAngle + sweepAngle / 2) * 5,
+            )
+          : Offset.zero;
+      final sliceRect = rect.shift(offset);
       canvas.drawArc(
-        rect,
+        sliceRect,
         startAngle,
         sweepAngle,
         false,
         Paint()
-          ..color = colors[index]
+          ..color = selectedIndex == null || isSelected
+              ? colors[index]
+              : colors[index].withValues(alpha: 0.3)
           ..style = PaintingStyle.stroke
           ..strokeWidth = side * 0.22
           ..strokeCap = StrokeCap.butt,
       );
-      startAngle += sweepAngle + 0.025;
+      startAngle += sweepAngle + _donutGap;
     }
   }
 
   @override
   bool shouldRepaint(covariant _DonutChartPainter oldDelegate) =>
-      oldDelegate.values != values || oldDelegate.colors != colors;
+      oldDelegate.values != values ||
+      oldDelegate.colors != colors ||
+      oldDelegate.selectedIndex != selectedIndex;
 }
 
 class _LocationsChartPainter extends CustomPainter {
-  const _LocationsChartPainter();
+  final int? selectedIndex;
 
-  static const List<int> _lost = [18, 14, 22, 9, 11];
-  static const List<int> _found = [12, 10, 15, 7, 8];
-  static const List<String> _labels = [
+  const _LocationsChartPainter({required this.selectedIndex});
+
+  static const List<int> lostValues = [18, 14, 22, 9, 11];
+  static const List<int> foundValues = [12, 10, 15, 7, 8];
+  static const List<String> locationLabels = [
     'Bloco A',
     'Bloco B',
     'Biblioteca',
@@ -734,12 +886,12 @@ class _LocationsChartPainter extends CustomPainter {
       text.paint(canvas, Offset(0, y - text.height / 2));
     }
 
-    final groupWidth = chartWidth / _labels.length;
+    final groupWidth = chartWidth / locationLabels.length;
     final barWidth = math.min(13.0, groupWidth * 0.29);
-    for (var index = 0; index < _labels.length; index++) {
+    for (var index = 0; index < locationLabels.length; index++) {
       final center = left + groupWidth * (index + 0.5);
-      final lostHeight = _lost[index] / 25 * chartHeight;
-      final foundHeight = _found[index] / 25 * chartHeight;
+      final lostHeight = lostValues[index] / 25 * chartHeight;
+      final foundHeight = foundValues[index] / 25 * chartHeight;
       final lostRect = Rect.fromLTWH(
         center - barWidth - 1,
         top + chartHeight - lostHeight,
@@ -758,7 +910,10 @@ class _LocationsChartPainter extends CustomPainter {
           topLeft: const Radius.circular(3),
           topRight: const Radius.circular(3),
         ),
-        Paint()..color = _blue,
+        Paint()
+          ..color = _blue.withValues(
+            alpha: selectedIndex == null || index == selectedIndex ? 1 : 0.32,
+          ),
       );
       canvas.drawRRect(
         RRect.fromRectAndCorners(
@@ -766,10 +921,13 @@ class _LocationsChartPainter extends CustomPainter {
           topLeft: const Radius.circular(3),
           topRight: const Radius.circular(3),
         ),
-        Paint()..color = const Color(0xFFBED9FF),
+        Paint()
+          ..color = const Color(0xFFBED9FF).withValues(
+            alpha: selectedIndex == null || index == selectedIndex ? 1 : 0.32,
+          ),
       );
       final label = TextPainter(
-        text: TextSpan(text: _labels[index], style: labelStyle),
+        text: TextSpan(text: locationLabels[index], style: labelStyle),
         textDirection: TextDirection.ltr,
         maxLines: 1,
         ellipsis: '…',
@@ -778,11 +936,53 @@ class _LocationsChartPainter extends CustomPainter {
         canvas,
         Offset(center - label.width / 2, top + chartHeight + 7),
       );
+
+      if (index == selectedIndex) {
+        final tooltipTextStyle = const TextStyle(
+          fontSize: 7,
+          fontFamily: 'Roboto',
+          height: 1.3,
+        );
+        final lostText = TextPainter(
+          text: TextSpan(
+            text: 'Perdidos: ${lostValues[index]}',
+            style: tooltipTextStyle.copyWith(color: const Color(0xFFDC2626)),
+          ),
+          textDirection: TextDirection.ltr,
+        )..layout();
+        final foundText = TextPainter(
+          text: TextSpan(
+            text: 'Encontrados: ${foundValues[index]}',
+            style: tooltipTextStyle.copyWith(color: _blue),
+          ),
+          textDirection: TextDirection.ltr,
+        )..layout();
+        final tooltipWidth = math.max(lostText.width, foundText.width) + 10;
+        const tooltipHeight = 24.0;
+        final tooltipLeft = (center - tooltipWidth / 2)
+            .clamp(0.0, size.width - tooltipWidth)
+            .toDouble();
+        final tooltipTop = math.max(
+          0.0,
+          top + chartHeight - math.max(lostHeight, foundHeight) - tooltipHeight,
+        );
+        final tooltipRect = RRect.fromRectAndRadius(
+          Rect.fromLTWH(tooltipLeft, tooltipTop, tooltipWidth, tooltipHeight),
+          const Radius.circular(5),
+        );
+        canvas.drawRRect(
+          tooltipRect,
+          Paint()..color = Colors.white.withValues(alpha: 0.94),
+        );
+        lostText.paint(canvas, Offset(tooltipLeft + 5, tooltipTop + 3));
+        foundText.paint(canvas, Offset(tooltipLeft + 5, tooltipTop + 13));
+      }
     }
   }
 
   @override
-  bool shouldRepaint(covariant _LocationsChartPainter oldDelegate) => false;
+  bool shouldRepaint(covariant _LocationsChartPainter oldDelegate) =>
+      oldDelegate.selectedIndex != selectedIndex;
 }
 
 class _DashboardNavigation extends StatelessWidget {
