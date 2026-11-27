@@ -11,6 +11,33 @@ const Color _muted = Color(0xFF8192AE);
 const Color _pageBackground = Color(0xFFF5F8FC);
 const double _donutGap = 0.035;
 
+// Altere estes registros para atualizar os gráficos e os totais do dashboard.
+// No gráfico por categoria, informe: nome, quantidade e cor de cada categoria.
+const List<_CategoryData> _categoryChartData = [
+  _CategoryData('Eletrônicos', 25, Color(0xFF2563EB)),
+  _CategoryData('Documentos', 16, Color(0xFF5C9BFF)),
+  _CategoryData('Vestuário', 13, Color(0xFF8FBCFF)),
+  _CategoryData('Outros', 20, Color(0xFFBED9FF)),
+];
+
+// No gráfico por local, informe o nome e as quantidades perdidas/encontradas.
+const List<_LocationData> _locationChartData = [
+  _LocationData('Bloco A', 18, 12),
+  _LocationData('Bloco B', 14, 10),
+  _LocationData('Biblioteca', 22, 15),
+  _LocationData('RU', 9, 7),
+  _LocationData('Lab', 11, 8),
+];
+
+int _totalLostItems(List<_LocationData> locations) =>
+    locations.fold(0, (total, location) => total + location.lost);
+
+int _totalFoundItems(List<_LocationData> locations) =>
+    locations.fold(0, (total, location) => total + location.found);
+
+int _totalCategoryItems(List<_CategoryData> categories) =>
+    categories.fold(0, (total, category) => total + category.count);
+
 class HomePage extends StatefulWidget {
   final String userEmail;
 
@@ -24,6 +51,15 @@ class _HomePageState extends State<HomePage> {
   final AppDatabase _db = AppDatabase();
   final TextEditingController _itemController = TextEditingController();
   String _selectedPeriod = '30d';
+  late List<_CategoryData> _categoryData;
+  late List<_LocationData> _locationData;
+
+  @override
+  void initState() {
+    super.initState();
+    _categoryData = List.of(_categoryChartData);
+    _locationData = List.of(_locationChartData);
+  }
 
   @override
   void dispose() {
@@ -102,6 +138,35 @@ class _HomePageState extends State<HomePage> {
     );
   }
 
+  void _changeCategoryCount(int index, int change) {
+    setState(() {
+      final category = _categoryData[index];
+      _categoryData[index] = _CategoryData(
+        category.name,
+        math.max(0, category.count + change),
+        category.color,
+      );
+    });
+  }
+
+  void _changeLocationCount(int index, bool isLost, int change) {
+    setState(() {
+      final location = _locationData[index];
+      _locationData[index] = _LocationData(
+        location.name,
+        isLost ? math.max(0, location.lost + change) : location.lost,
+        isLost ? location.found : math.max(0, location.found + change),
+      );
+    });
+  }
+
+  void _resetChartData() {
+    setState(() {
+      _categoryData = List.of(_categoryChartData);
+      _locationData = List.of(_locationChartData);
+    });
+  }
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
@@ -122,11 +187,24 @@ class _HomePageState extends State<HomePage> {
                 padding: const EdgeInsets.fromLTRB(18, 15, 18, 18),
                 child: Column(
                   children: [
-                    const _StatisticsCards(),
+                    _StatisticsCards(
+                      lostTotal: _totalLostItems(_locationData),
+                      foundTotal: _totalFoundItems(_locationData),
+                    ),
                     const SizedBox(height: 14),
-                    const _DistributionCard(),
+                    _DistributionCard(categories: _categoryData),
                     const SizedBox(height: 14),
-                    const _LocationsCard(),
+                    _LocationsCard(locations: _locationData),
+                    // INÍCIO DOS CONTROLES TEMPORÁRIOS: remover este bloco após a demonstração.
+                    const SizedBox(height: 14),
+                    _TemporaryChartControls(
+                      categories: _categoryData,
+                      locations: _locationData,
+                      onCategoryChanged: _changeCategoryCount,
+                      onLocationChanged: _changeLocationCount,
+                      onReset: _resetChartData,
+                    ),
+                    // FIM DOS CONTROLES TEMPORÁRIOS.
                     if (_db.getItems(widget.userEmail).isNotEmpty) ...[
                       const SizedBox(height: 14),
                       _RecentItemsCard(items: _db.getItems(widget.userEmail)),
@@ -263,34 +341,40 @@ class _PeriodSelector extends StatelessWidget {
 }
 
 class _StatisticsCards extends StatelessWidget {
-  const _StatisticsCards();
+  final int lostTotal;
+  final int foundTotal;
+
+  const _StatisticsCards({required this.lostTotal, required this.foundTotal});
 
   @override
   Widget build(BuildContext context) {
+    final recoveryRate = lostTotal == 0
+        ? 0
+        : (foundTotal / lostTotal * 100).round();
     return Row(
-      children: const [
+      children: [
         Expanded(
           child: _StatisticCard(
             title: 'Itens perdidos',
-            value: '74',
+            value: '$lostTotal',
             note: '+12% no\nperíodo',
-            noteColor: Color(0xFFDC2626),
+            noteColor: const Color(0xFFDC2626),
           ),
         ),
-        SizedBox(width: 10),
+        const SizedBox(width: 10),
         Expanded(
           child: _StatisticCard(
             title: 'Itens\n encontrados',
-            value: '52',
+            value: '$foundTotal',
             note: '+8% no\nperíodo',
-            noteColor: Color(0xFF059669),
+            noteColor: const Color(0xFF059669),
           ),
         ),
-        SizedBox(width: 10),
+        const SizedBox(width: 10),
         Expanded(
           child: _StatisticCard(
             title: 'Taxa de\nrecuperação',
-            value: '70%',
+            value: '$recoveryRate%',
             note: 'de itens\nencerrados',
             highlighted: true,
           ),
@@ -373,20 +457,15 @@ class _StatisticCard extends StatelessWidget {
 }
 
 class _DistributionCard extends StatefulWidget {
-  const _DistributionCard();
+  final List<_CategoryData> categories;
+
+  const _DistributionCard({required this.categories});
 
   @override
   State<_DistributionCard> createState() => _DistributionCardState();
 }
 
 class _DistributionCardState extends State<_DistributionCard> {
-  static const List<_CategoryData> _categories = [
-    _CategoryData('Eletrônicos', 25, Color(0xFF2563EB)),
-    _CategoryData('Documentos', 16, Color(0xFF5C9BFF)),
-    _CategoryData('Vestuário', 13, Color(0xFF8FBCFF)),
-    _CategoryData('Outros', 20, Color(0xFFBED9FF)),
-  ];
-
   int? _selectedCategory;
 
   void _selectCategory(int? index) {
@@ -397,16 +476,17 @@ class _DistributionCardState extends State<_DistributionCard> {
 
   @override
   Widget build(BuildContext context) {
+    final categories = widget.categories;
     final selectedCategory = _selectedCategory == null
         ? null
-        : _categories[_selectedCategory!];
+        : categories[_selectedCategory!];
     return _DashboardCard(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const _CardHeading(
+          _CardHeading(
             title: 'Distribuição dos itens perdidos',
-            trailing: '74 itens',
+            trailing: '${_totalCategoryItems(categories)} itens',
           ),
           const SizedBox(height: 10),
           SizedBox(
@@ -439,19 +519,23 @@ class _DistributionCardState extends State<_DistributionCard> {
                         angle =
                             (angle + math.pi / 2 + math.pi * 2) % (math.pi * 2);
                         var start = 0.0;
-                        final total = _categories.fold<int>(
+                        final total = categories.fold<int>(
                           0,
                           (sum, category) => sum + category.count,
                         );
+                        if (total == 0) {
+                          _selectCategory(null);
+                          return;
+                        }
                         for (
                           var index = 0;
-                          index < _categories.length;
+                          index < categories.length;
                           index++
                         ) {
                           final availableAngle =
-                              math.pi * 2 - _donutGap * _categories.length;
+                              math.pi * 2 - _donutGap * categories.length;
                           final sweep =
-                              _categories[index].count / total * availableAngle;
+                              categories[index].count / total * availableAngle;
                           if (angle >= start && angle <= start + sweep) {
                             _selectCategory(index);
                             return;
@@ -463,10 +547,10 @@ class _DistributionCardState extends State<_DistributionCard> {
                       child: SizedBox.expand(
                         child: CustomPaint(
                           painter: _DonutChartPainter(
-                            values: _categories
+                            values: categories
                                 .map((category) => category.count.toDouble())
                                 .toList(),
-                            colors: _categories
+                            colors: categories
                                 .map((category) => category.color)
                                 .toList(),
                             selectedIndex: _selectedCategory,
@@ -476,7 +560,7 @@ class _DistributionCardState extends State<_DistributionCard> {
                               mainAxisSize: MainAxisSize.min,
                               children: [
                                 Text(
-                                  '${selectedCategory?.count ?? 74}',
+                                  '${selectedCategory?.count ?? _totalCategoryItems(categories)}',
                                   style: const TextStyle(
                                     color: _ink,
                                     fontSize: 17,
@@ -503,7 +587,7 @@ class _DistributionCardState extends State<_DistributionCard> {
                   flex: 6,
                   child: Column(
                     mainAxisAlignment: MainAxisAlignment.center,
-                    children: _categories.asMap().entries.map((entry) {
+                    children: categories.asMap().entries.map((entry) {
                       final category = entry.value;
                       return Padding(
                         padding: const EdgeInsets.symmetric(vertical: 5),
@@ -562,8 +646,18 @@ class _CategoryData {
   const _CategoryData(this.name, this.count, this.color);
 }
 
+class _LocationData {
+  final String name;
+  final int lost;
+  final int found;
+
+  const _LocationData(this.name, this.lost, this.found);
+}
+
 class _LocationsCard extends StatefulWidget {
-  const _LocationsCard();
+  final List<_LocationData> locations;
+
+  const _LocationsCard({required this.locations});
 
   @override
   State<_LocationsCard> createState() => _LocationsCardState();
@@ -574,6 +668,7 @@ class _LocationsCardState extends State<_LocationsCard> {
 
   @override
   Widget build(BuildContext context) {
+    final locations = widget.locations;
     return _DashboardCard(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -616,14 +711,14 @@ class _LocationsCardState extends State<_LocationsCard> {
                     setState(() => _selectedLocation = null);
                     return;
                   }
-                  final groupWidth =
-                      chartWidth / _LocationsChartPainter.locationLabels.length;
+                  if (locations.isEmpty) {
+                    setState(() => _selectedLocation = null);
+                    return;
+                  }
+                  final groupWidth = chartWidth / locations.length;
                   final index = ((details.localPosition.dx - left) / groupWidth)
                       .floor()
-                      .clamp(
-                        0,
-                        _LocationsChartPainter.locationLabels.length - 1,
-                      )
+                      .clamp(0, locations.length - 1)
                       .toInt();
                   setState(() {
                     _selectedLocation = _selectedLocation == index
@@ -636,14 +731,15 @@ class _LocationsCardState extends State<_LocationsCard> {
                   container: true,
                   label: _selectedLocation == null
                       ? ''
-                      : '${_LocationsChartPainter.locationLabels[_selectedLocation!]}: '
-                            '${_LocationsChartPainter.lostValues[_selectedLocation!]} '
+                      : '${locations[_selectedLocation!].name}: '
+                            '${locations[_selectedLocation!].lost} '
                             'itens perdidos, '
-                            '${_LocationsChartPainter.foundValues[_selectedLocation!]} '
+                            '${locations[_selectedLocation!].found} '
                             'encontrados',
                   child: CustomPaint(
                     painter: _LocationsChartPainter(
                       selectedIndex: _selectedLocation,
+                      locations: locations,
                     ),
                   ),
                 ),
@@ -656,6 +752,196 @@ class _LocationsCardState extends State<_LocationsCard> {
   }
 }
 
+// TEMPORÁRIO: interface independente para ajustar dados durante demonstrações.
+class _TemporaryChartControls extends StatelessWidget {
+  final List<_CategoryData> categories;
+  final List<_LocationData> locations;
+  final void Function(int index, int change) onCategoryChanged;
+  final void Function(int index, bool isLost, int change) onLocationChanged;
+  final VoidCallback onReset;
+
+  const _TemporaryChartControls({
+    required this.categories,
+    required this.locations,
+    required this.onCategoryChanged,
+    required this.onLocationChanged,
+    required this.onReset,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return _DashboardCard(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              const Expanded(
+                child: Text(
+                  'CONTROLES TEMPORÁRIOS DO GRÁFICO',
+                  style: TextStyle(
+                    color: _ink,
+                    fontSize: 11,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+              ),
+              TextButton.icon(
+                onPressed: onReset,
+                icon: const Icon(Icons.refresh, size: 15),
+                label: const Text('Restaurar'),
+                style: TextButton.styleFrom(
+                  foregroundColor: _blue,
+                  visualDensity: VisualDensity.compact,
+                ),
+              ),
+            ],
+          ),
+          const Text(
+            'AJUSTES DE DEMONSTRAÇÃO · REMOVER DEPOIS',
+            style: TextStyle(
+              color: Color(0xFFDC2626),
+              fontSize: 9,
+              fontWeight: FontWeight.w700,
+            ),
+          ),
+          const SizedBox(height: 12),
+          const Text(
+            'Itens por categoria',
+            style: TextStyle(
+              color: _muted,
+              fontSize: 10,
+              fontWeight: FontWeight.w600,
+            ),
+          ),
+          const SizedBox(height: 4),
+          ...categories.asMap().entries.map((entry) {
+            final index = entry.key;
+            final category = entry.value;
+            return _TemporaryControlRow(
+              label: 'Categoria: ${category.name}',
+              value: category.count,
+              onDecrease: () => onCategoryChanged(index, -1),
+              onIncrease: () => onCategoryChanged(index, 1),
+            );
+          }),
+          const Divider(height: 20),
+          const Text(
+            'Itens por local',
+            style: TextStyle(
+              color: _muted,
+              fontSize: 10,
+              fontWeight: FontWeight.w600,
+            ),
+          ),
+          const SizedBox(height: 8),
+          ...locations.asMap().entries.map((entry) {
+            final index = entry.key;
+            final location = entry.value;
+            return Padding(
+              padding: const EdgeInsets.only(bottom: 10),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    'Local: ${location.name}',
+                    style: const TextStyle(
+                      color: _ink,
+                      fontSize: 10,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: _TemporaryControlRow(
+                          label: 'Perdidos',
+                          value: location.lost,
+                          onDecrease: () => onLocationChanged(index, true, -1),
+                          onIncrease: () => onLocationChanged(index, true, 1),
+                        ),
+                      ),
+                      Expanded(
+                        child: _TemporaryControlRow(
+                          label: 'Encontrados',
+                          value: location.found,
+                          onDecrease: () => onLocationChanged(index, false, -1),
+                          onIncrease: () => onLocationChanged(index, false, 1),
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+            );
+          }),
+        ],
+      ),
+    );
+  }
+}
+
+class _TemporaryControlRow extends StatelessWidget {
+  final String label;
+  final int value;
+  final VoidCallback onDecrease;
+  final VoidCallback onIncrease;
+
+  const _TemporaryControlRow({
+    required this.label,
+    required this.value,
+    required this.onDecrease,
+    required this.onIncrease,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Row(
+      children: [
+        Expanded(
+          child: Text(
+            label,
+            style: const TextStyle(color: _ink, fontSize: 9),
+            overflow: TextOverflow.ellipsis,
+          ),
+        ),
+        IconButton(
+          onPressed: value == 0 ? null : onDecrease,
+          icon: const Icon(Icons.remove_circle_outline, size: 18),
+          color: _blue,
+          disabledColor: const Color(0xFFCBD5E1),
+          padding: EdgeInsets.zero,
+          constraints: const BoxConstraints.tightFor(width: 26, height: 30),
+          visualDensity: VisualDensity.compact,
+          tooltip: 'Diminuir $label',
+        ),
+        SizedBox(
+          width: 30,
+          child: Text(
+            '${value}x',
+            textAlign: TextAlign.center,
+            style: const TextStyle(
+              color: _ink,
+              fontSize: 10,
+              fontWeight: FontWeight.w600,
+            ),
+          ),
+        ),
+        IconButton(
+          onPressed: onIncrease,
+          icon: const Icon(Icons.add_circle_outline, size: 18),
+          color: _blue,
+          padding: EdgeInsets.zero,
+          constraints: const BoxConstraints.tightFor(width: 26, height: 30),
+          visualDensity: VisualDensity.compact,
+          tooltip: 'Aumentar $label',
+        ),
+      ],
+    );
+  }
+}
+
+// FIM DA ÁREA TEMPORÁRIA DOS CONTROLES DO GRÁFICO.
 class _RecentItemsCard extends StatelessWidget {
   final List<String> items;
 
@@ -842,18 +1128,12 @@ class _DonutChartPainter extends CustomPainter {
 
 class _LocationsChartPainter extends CustomPainter {
   final int? selectedIndex;
+  final List<_LocationData> locations;
 
-  const _LocationsChartPainter({required this.selectedIndex});
-
-  static const List<int> lostValues = [18, 14, 22, 9, 11];
-  static const List<int> foundValues = [12, 10, 15, 7, 8];
-  static const List<String> locationLabels = [
-    'Bloco A',
-    'Bloco B',
-    'Biblioteca',
-    'RU',
-    'Lab',
-  ];
+  const _LocationsChartPainter({
+    required this.selectedIndex,
+    required this.locations,
+  });
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -861,8 +1141,15 @@ class _LocationsChartPainter extends CustomPainter {
     const right = 3.0;
     const top = 9.0;
     const bottom = 25.0;
+    if (locations.isEmpty) return;
     final chartWidth = size.width - left - right;
     final chartHeight = size.height - top - bottom;
+    final maximumValue = locations.fold<int>(
+      0,
+      (maximum, location) =>
+          math.max(maximum, math.max(location.lost, location.found)),
+    );
+    final chartMaximum = math.max(5, ((maximumValue + 4) ~/ 5) * 5);
     final gridPaint = Paint()
       ..color = const Color(0xFFEDF2F8)
       ..strokeWidth = 1;
@@ -872,8 +1159,8 @@ class _LocationsChartPainter extends CustomPainter {
       fontFamily: 'Roboto',
     );
 
-    for (var value = 0; value <= 25; value += 5) {
-      final y = top + chartHeight - (value / 25) * chartHeight;
+    for (var value = 0; value <= chartMaximum; value += chartMaximum ~/ 5) {
+      final y = top + chartHeight - (value / chartMaximum) * chartHeight;
       canvas.drawLine(
         Offset(left, y),
         Offset(size.width - right, y),
@@ -886,12 +1173,13 @@ class _LocationsChartPainter extends CustomPainter {
       text.paint(canvas, Offset(0, y - text.height / 2));
     }
 
-    final groupWidth = chartWidth / locationLabels.length;
+    final groupWidth = chartWidth / locations.length;
     final barWidth = math.min(13.0, groupWidth * 0.29);
-    for (var index = 0; index < locationLabels.length; index++) {
+    for (var index = 0; index < locations.length; index++) {
+      final location = locations[index];
       final center = left + groupWidth * (index + 0.5);
-      final lostHeight = lostValues[index] / 25 * chartHeight;
-      final foundHeight = foundValues[index] / 25 * chartHeight;
+      final lostHeight = location.lost / chartMaximum * chartHeight;
+      final foundHeight = location.found / chartMaximum * chartHeight;
       final lostRect = Rect.fromLTWH(
         center - barWidth - 1,
         top + chartHeight - lostHeight,
@@ -927,7 +1215,7 @@ class _LocationsChartPainter extends CustomPainter {
           ),
       );
       final label = TextPainter(
-        text: TextSpan(text: locationLabels[index], style: labelStyle),
+        text: TextSpan(text: location.name, style: labelStyle),
         textDirection: TextDirection.ltr,
         maxLines: 1,
         ellipsis: '…',
@@ -945,14 +1233,14 @@ class _LocationsChartPainter extends CustomPainter {
         );
         final lostText = TextPainter(
           text: TextSpan(
-            text: 'Perdidos: ${lostValues[index]}',
+            text: 'Perdidos: ${location.lost}',
             style: tooltipTextStyle.copyWith(color: const Color(0xFFDC2626)),
           ),
           textDirection: TextDirection.ltr,
         )..layout();
         final foundText = TextPainter(
           text: TextSpan(
-            text: 'Encontrados: ${foundValues[index]}',
+            text: 'Encontrados: ${location.found}',
             style: tooltipTextStyle.copyWith(color: _blue),
           ),
           textDirection: TextDirection.ltr,
@@ -982,7 +1270,8 @@ class _LocationsChartPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(covariant _LocationsChartPainter oldDelegate) =>
-      oldDelegate.selectedIndex != selectedIndex;
+      oldDelegate.selectedIndex != selectedIndex ||
+      oldDelegate.locations != locations;
 }
 
 class _DashboardNavigation extends StatelessWidget {

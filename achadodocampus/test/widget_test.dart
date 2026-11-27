@@ -61,6 +61,21 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('7d'), findsOneWidget);
 
+    final increaseCategory = find.byTooltip('Aumentar Categoria: Eletrônicos');
+    await tester.ensureVisible(increaseCategory);
+    await tester.tap(increaseCategory);
+    await tester.pumpAndSettle();
+    expect(find.text('75 itens'), findsOneWidget);
+    expect(find.text('26'), findsOneWidget);
+
+    final increaseLostAtLocation = find.byTooltip('Aumentar Perdidos').first;
+    await tester.ensureVisible(increaseLostAtLocation);
+    await tester.tap(increaseLostAtLocation);
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('Itens perdidos'));
+    await tester.pumpAndSettle();
+    expect(find.text('75'), findsNWidgets(2));
+
     await tester.tap(find.byIcon(Icons.add));
     await tester.pumpAndSettle();
     await tester.enterText(
