@@ -1,0 +1,616 @@
+import 'package:flutter/material.dart';
+
+const Color _feedBlue = Color(0xFF2563EB);
+const Color _feedInk = Color(0xFF15233B);
+const Color _feedMuted = Color(0xFF8192AE);
+
+class HomeFeedPage extends StatefulWidget {
+  final VoidCallback onPublish;
+
+  const HomeFeedPage({super.key, required this.onPublish});
+
+  @override
+  State<HomeFeedPage> createState() => _HomeFeedPageState();
+}
+
+class _HomeFeedPageState extends State<HomeFeedPage> {
+  bool _showFoundItems = false;
+  final Set<String> _savedPosts = {};
+
+  List<_FeedPost> get _posts => _showFoundItems ? _foundPosts : _lostPosts;
+
+  void _showInfoDialog(_FeedPost post) {
+    showDialog<void>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Você tem informações?'),
+        content: Text(
+          'Use o botão Publicar para compartilhar informações sobre '
+          '“${post.title}”.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: const Text('Entendi'),
+          ),
+        ],
+      ),
+    );
+  }
+
+  void _showComments(_FeedPost post) {
+    showModalBottomSheet<void>(
+      context: context,
+      builder: (context) => SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.all(24),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                'Comentários',
+                style: Theme.of(context).textTheme.titleLarge,
+              ),
+              const SizedBox(height: 12),
+              Text('Ainda não há comentários em “${post.title}”.'),
+              const SizedBox(height: 12),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      children: [
+        _buildHeader(),
+        _buildCategoryTabs(),
+        Expanded(
+          child: ListView.separated(
+            padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
+            itemCount: _posts.length,
+            separatorBuilder: (context, index) => const SizedBox(height: 16),
+            itemBuilder: (context, index) {
+              final post = _posts[index];
+              final isSaved = _savedPosts.contains(post.title);
+              return _FeedPostCard(
+                post: post,
+                isSaved: isSaved,
+                onInformation: () => _showInfoDialog(post),
+                onComments: () => _showComments(post),
+                onSave: () {
+                  setState(() {
+                    if (isSaved) {
+                      _savedPosts.remove(post.title);
+                    } else {
+                      _savedPosts.add(post.title);
+                    }
+                  });
+                },
+              );
+            },
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildHeader() {
+    return Container(
+      color: Colors.white,
+      padding: const EdgeInsets.fromLTRB(16, 10, 16, 12),
+      child: Row(
+        children: [
+          const CircleAvatar(
+            radius: 17,
+            backgroundColor: _feedBlue,
+            child: Text(
+              'MC',
+              style: TextStyle(
+                color: Colors.white,
+                fontSize: 11,
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+          ),
+          const SizedBox(width: 10),
+          const Expanded(
+            child: Text(
+              'Achados do Campus',
+              textAlign: TextAlign.center,
+              style: TextStyle(
+                color: _feedInk,
+                fontSize: 16,
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+          ),
+          SizedBox(
+            width: 40,
+            child: IconButton(
+              padding: EdgeInsets.zero,
+              constraints: const BoxConstraints.tightFor(width: 36, height: 36),
+              tooltip: 'Publicar item',
+              onPressed: widget.onPublish,
+              icon: const Icon(Icons.add_circle_outline, color: _feedBlue),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildCategoryTabs() {
+    return Container(
+      height: 46,
+      decoration: const BoxDecoration(
+        color: Colors.white,
+        border: Border(bottom: BorderSide(color: Color(0xFFE9EEF5))),
+      ),
+      child: Row(
+        children: [
+          _FeedTab(
+            label: 'Itens perdidos',
+            selected: !_showFoundItems,
+            onTap: () => setState(() => _showFoundItems = false),
+          ),
+          _FeedTab(
+            label: 'Itens encontrados',
+            selected: _showFoundItems,
+            onTap: () => setState(() => _showFoundItems = true),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _FeedTab extends StatelessWidget {
+  final String label;
+  final bool selected;
+  final VoidCallback onTap;
+
+  const _FeedTab({
+    required this.label,
+    required this.selected,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Expanded(
+      child: InkWell(
+        onTap: onTap,
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.end,
+          children: [
+            Expanded(
+              child: Center(
+                child: Text(
+                  label,
+                  style: TextStyle(
+                    color: selected ? _feedBlue : _feedMuted,
+                    fontSize: 12,
+                    fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
+                  ),
+                ),
+              ),
+            ),
+            Container(
+              height: 2,
+              width: 92,
+              color: selected ? _feedBlue : Colors.transparent,
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _FeedPostCard extends StatelessWidget {
+  final _FeedPost post;
+  final bool isSaved;
+  final VoidCallback onInformation;
+  final VoidCallback onComments;
+  final VoidCallback onSave;
+
+  const _FeedPostCard({
+    required this.post,
+    required this.isSaved,
+    required this.onInformation,
+    required this.onComments,
+    required this.onSave,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Row(
+          children: [
+            CircleAvatar(
+              radius: 17,
+              backgroundColor: post.avatarColor,
+              child: Text(
+                post.initials,
+                style: const TextStyle(
+                  color: _feedBlue,
+                  fontSize: 10,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+            ),
+            const SizedBox(width: 9),
+            Expanded(
+              child: Text.rich(
+                TextSpan(
+                  style: const TextStyle(fontSize: 12),
+                  children: [
+                    TextSpan(
+                      text: post.author,
+                      style: const TextStyle(
+                        color: _feedInk,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                    TextSpan(
+                      text: '  · ${post.timeAgo}',
+                      style: const TextStyle(color: _feedMuted),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+            const Icon(Icons.more_horiz, color: _feedMuted),
+          ],
+        ),
+        const SizedBox(height: 9),
+        Row(
+          children: [
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
+              decoration: BoxDecoration(
+                color: post.isLost
+                    ? const Color(0xFFFFEEEE)
+                    : const Color(0xFFE8F7EF),
+                borderRadius: BorderRadius.circular(20),
+              ),
+              child: Text(
+                post.isLost ? 'Perdido' : 'Encontrado',
+                style: TextStyle(
+                  color: post.isLost
+                      ? const Color(0xFFE34D59)
+                      : const Color(0xFF21875A),
+                  fontSize: 10,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            ),
+            const SizedBox(width: 8),
+            Expanded(
+              child: Text(
+                post.title,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(
+                  color: _feedInk,
+                  fontSize: 14,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 9),
+        ClipRRect(
+          borderRadius: BorderRadius.circular(13),
+          child: SizedBox(
+            height: 148,
+            child: post.showBackpack
+                ? const CustomPaint(painter: _BackpackPainter())
+                : _FoundItemIllustration(color: post.illustrationColor),
+          ),
+        ),
+        const SizedBox(height: 9),
+        Row(
+          children: [
+            const Icon(Icons.place, size: 14, color: _feedMuted),
+            const SizedBox(width: 4),
+            Expanded(
+              child: Text(
+                post.location,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(color: _feedMuted, fontSize: 11),
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 6),
+        Text(
+          post.description,
+          maxLines: 2,
+          overflow: TextOverflow.ellipsis,
+          style: const TextStyle(
+            color: Color(0xFF536681),
+            fontSize: 12,
+            height: 1.4,
+          ),
+        ),
+        const SizedBox(height: 9),
+        SizedBox(
+          height: 42,
+          child: ElevatedButton(
+            onPressed: onInformation,
+            style: ElevatedButton.styleFrom(
+              backgroundColor: _feedBlue,
+              foregroundColor: Colors.white,
+              elevation: 0,
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(11),
+              ),
+            ),
+            child: const Text(
+              'Tenho informações',
+              style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700),
+            ),
+          ),
+        ),
+        const SizedBox(height: 8),
+        Row(
+          children: [
+            _FeedAction(
+              icon: Icons.chat_bubble_outline,
+              label: '${post.commentCount}  Comentar',
+              onTap: onComments,
+            ),
+            _FeedAction(
+              icon: Icons.ios_share_outlined,
+              label: 'Compartilhar',
+              onTap: () {},
+            ),
+            _FeedAction(
+              icon: isSaved ? Icons.bookmark : Icons.bookmark_border,
+              label: isSaved ? 'Salvo' : 'Salvar',
+              onTap: onSave,
+            ),
+          ],
+        ),
+        const SizedBox(height: 8),
+        const Divider(height: 1, color: Color(0xFFF0F3F8)),
+      ],
+    );
+  }
+}
+
+class _FeedAction extends StatelessWidget {
+  final IconData icon;
+  final String label;
+  final VoidCallback onTap;
+
+  const _FeedAction({
+    required this.icon,
+    required this.label,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Expanded(
+      child: InkWell(
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(vertical: 5),
+          child: Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              Icon(icon, size: 14, color: _feedMuted),
+              const SizedBox(width: 4),
+              Flexible(
+                child: Text(
+                  label,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(color: _feedMuted, fontSize: 10),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _FoundItemIllustration extends StatelessWidget {
+  final Color color;
+
+  const _FoundItemIllustration({required this.color});
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      color: const Color(0xFFF0F5FC),
+      child: Center(
+        child: Icon(Icons.menu_book_rounded, size: 76, color: color),
+      ),
+    );
+  }
+}
+
+class _BackpackPainter extends CustomPainter {
+  const _BackpackPainter();
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final background = Paint()..color = const Color(0xFFDCE4EB);
+    canvas.drawRect(Offset.zero & size, background);
+    canvas.drawPath(
+      Path()
+        ..moveTo(size.width * 0.56, 0)
+        ..lineTo(size.width, 0)
+        ..lineTo(size.width, size.height)
+        ..lineTo(size.width * 0.28, size.height),
+      Paint()..color = const Color(0xFFE9EEF2),
+    );
+
+    final left = size.width * 0.31;
+    final top = size.height * 0.1;
+    final width = size.width * 0.4;
+    final height = size.height * 0.82;
+    final strapPaint = Paint()
+      ..color = const Color(0xFF182333)
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 9
+      ..strokeCap = StrokeCap.round;
+    canvas.drawLine(
+      Offset(left + width * 0.15, top + height * 0.16),
+      Offset(left - width * 0.04, top + height * 0.76),
+      strapPaint,
+    );
+    canvas.drawLine(
+      Offset(left + width * 0.82, top + height * 0.16),
+      Offset(left + width * 1.03, top + height * 0.76),
+      strapPaint,
+    );
+
+    final body = RRect.fromRectAndRadius(
+      Rect.fromLTWH(left, top, width, height),
+      const Radius.circular(20),
+    );
+    canvas.drawRRect(body, Paint()..color = const Color(0xFF28374B));
+    canvas.drawRRect(
+      RRect.fromRectAndRadius(
+        Rect.fromLTWH(
+          left + width * 0.1,
+          top + height * 0.56,
+          width * 0.8,
+          height * 0.27,
+        ),
+        const Radius.circular(11),
+      ),
+      Paint()..color = const Color(0xFF35465D),
+    );
+    canvas.drawLine(
+      Offset(left + width * 0.12, top + height * 0.56),
+      Offset(left + width * 0.88, top + height * 0.56),
+      Paint()
+        ..color = const Color(0xFF111B29)
+        ..strokeWidth = 2,
+    );
+    final handle = Path()
+      ..moveTo(left + width * 0.38, top + height * 0.04)
+      ..quadraticBezierTo(
+        left + width * 0.5,
+        top - height * 0.09,
+        left + width * 0.62,
+        top + height * 0.04,
+      );
+    canvas.drawPath(
+      handle,
+      Paint()
+        ..color = const Color(0xFF192536)
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 6
+        ..strokeCap = StrokeCap.round,
+    );
+    canvas.drawRRect(
+      RRect.fromRectAndRadius(
+        Rect.fromLTWH(left + width * 0.48, top + height * 0.72, 8, 12),
+        const Radius.circular(2),
+      ),
+      Paint()..color = const Color(0xFFF1C84B),
+    );
+  }
+
+  @override
+  bool shouldRepaint(covariant _BackpackPainter oldDelegate) => false;
+}
+
+class _FeedPost {
+  final String author;
+  final String initials;
+  final String timeAgo;
+  final String title;
+  final String location;
+  final String description;
+  final int commentCount;
+  final Color avatarColor;
+  final bool isLost;
+  final bool showBackpack;
+  final Color illustrationColor;
+
+  const _FeedPost({
+    required this.author,
+    required this.initials,
+    required this.timeAgo,
+    required this.title,
+    required this.location,
+    required this.description,
+    required this.commentCount,
+    required this.avatarColor,
+    required this.isLost,
+    this.showBackpack = false,
+    this.illustrationColor = _feedBlue,
+  });
+}
+
+const List<_FeedPost> _lostPosts = [
+  _FeedPost(
+    author: 'Marina Costa',
+    initials: 'MC',
+    timeAgo: 'há 2h',
+    title: 'Mochila preta perdida',
+    location: 'Biblioteca Central · Hoje, horário aproximado',
+    description: 'Perdi minha mochila preta na biblioteca central. Tem um adesivo de gatinho na alça.',
+    commentCount: 4,
+    avatarColor: Color(0xFFDCEAFF),
+    isLost: true,
+    showBackpack: true,
+  ),
+  _FeedPost(
+    author: 'Ana Ribeiro',
+    initials: 'AR',
+    timeAgo: 'há 6h',
+    title: 'Caderno de Cálculo III',
+    location: 'Bloco B · Hoje pela manhã',
+    description: 'Perdi meu caderno de capa azul depois da aula. Meu nome está escrito na primeira página.',
+    commentCount: 2,
+    avatarColor: Color(0xFFFFE2E2),
+    isLost: true,
+    illustrationColor: Color(0xFF5479B8),
+  ),
+];
+
+const List<_FeedPost> _foundPosts = [
+  _FeedPost(
+    author: 'Lucas Martins',
+    initials: 'LM',
+    timeAgo: 'há 1h',
+    title: 'Chaves encontradas no RU',
+    location: 'Restaurante Universitário · Hoje',
+    description:
+        'Encontrei um molho de chaves próximo à entrada do restaurante.',
+    commentCount: 1,
+    avatarColor: Color(0xFFE6E2FF),
+    isLost: false,
+    illustrationColor: Color(0xFF7187A8),
+  ),
+  _FeedPost(
+    author: 'Ana Ribeiro',
+    initials: 'AR',
+    timeAgo: 'há 3h',
+    title: 'Caderno encontrado no Bloco B',
+    location: 'Bloco B · Sala 204',
+    description: 'O caderno está guardado na recepção do bloco. Entre em contato para identificar.',
+    commentCount: 0,
+    avatarColor: Color(0xFFFFE2E2),
+    isLost: false,
+    illustrationColor: Color(0xFF5479B8),
+  ),
+];
