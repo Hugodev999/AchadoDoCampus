@@ -8,6 +8,8 @@ import org.springframework.stereotype.Service;
 
 import undf.achados_api.model.Item;
 import undf.achados_api.model.Notificacao;
+import undf.achados_api.model.Reivindicacao;
+import undf.achados_api.model.StatusReivindicacao;
 import undf.achados_api.model.Tipo;
 import undf.achados_api.model.TipoNotificacao;
 import undf.achados_api.model.Usuario;
@@ -46,6 +48,16 @@ public class NotificacaoService {
         if (!novas.isEmpty()) {
             notificacoes.saveAll(novas);
         }
+    }
+
+    public void avisarAnalise(Reivindicacao reivindicacao, Item item) {
+        boolean aprovada = reivindicacao.status() == StatusReivindicacao.APROVADA;
+        String titulo = aprovada ? "Reivindicação aprovada" : "Reivindicação recusada";
+        String mensagem = aprovada ? "Confira a foto do achado e confirme se o item é seu."
+                : "Consulte suas reivindicações para ver a justificativa.";
+        notificacoes.save(new Notificacao(null, reivindicacao.solicitanteId(),
+                aprovada ? TipoNotificacao.REIVINDICACAO_APROVADA : TipoNotificacao.REIVINDICACAO_RECUSADA,
+                titulo, mensagem, item.id(), item.titulo(), false, Instant.now()));
     }
 
     private Notificacao construirNotificacao(

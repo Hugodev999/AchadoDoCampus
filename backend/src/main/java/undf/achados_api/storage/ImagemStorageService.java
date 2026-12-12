@@ -8,6 +8,8 @@ import java.util.List;
 import java.util.UUID;
 
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.core.io.FileSystemResource;
+import org.springframework.core.io.Resource;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.web.multipart.MultipartFile;
@@ -96,6 +98,19 @@ public class ImagemStorageService {
     public Path diretorio(boolean privado) {
         Path publico = Path.of(diretorioUploads).toAbsolutePath().normalize();
         return privado ? publico.resolveSibling(publico.getFileName() + "-privados") : publico;
+    }
+
+    public Resource abrirPrivada(String url) {
+        if (url != null && url.startsWith(URL_PRIVADA)) {
+            String nome = url.substring(URL_PRIVADA.length());
+            if (nome.matches("[0-9a-f-]{36}\\.(jpg|png)")) {
+                Path arquivo = diretorio(true).resolve(nome);
+                if (Files.isRegularFile(arquivo)) {
+                    return new FileSystemResource(arquivo);
+                }
+            }
+        }
+        throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Foto não encontrada.");
     }
 
     private String detectarExtensao(byte[] bytes) {
