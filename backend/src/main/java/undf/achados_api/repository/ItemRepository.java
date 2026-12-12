@@ -1,0 +1,15 @@
+package undf.achados_api.repository;
+
+import java.util.List;
+
+import org.springframework.data.mongodb.repository.MongoRepository;
+
+import undf.achados_api.model.Item;
+import undf.achados_api.model.Tipo;
+
+public interface ItemRepository extends MongoRepository<Item, String> {
+
+    List<Item> findAllByOrderByCriadoEmDesc();
+
+    List<Item> findByTipoOrderByCriadoEmDesc(Tipo tipo);
+}

@@ -1,0 +1,21 @@
+package undf.achados_api.model;
+
+import java.time.Instant;
+import java.util.List;
+
+import org.springframework.data.annotation.Id;
+import org.springframework.data.mongodb.core.mapping.Document;
+
+@Document("itens")
+public record Item(
+        @Id String id,
+        String autorId,
+        String autorNome,
+        Tipo tipo,
+        String titulo,
+        String descricao,
+        String local,
+        String categoria,
+        Status status,
+        Instant criadoEm,
+        List<Comentario> comentarios) {}
