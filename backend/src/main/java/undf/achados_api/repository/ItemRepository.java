@@ -1,5 +1,6 @@
 package undf.achados_api.repository;
 
+import java.time.Instant;
 import java.util.List;
 
 import org.springframework.data.mongodb.repository.MongoRepository;
@@ -12,4 +13,6 @@ public interface ItemRepository extends MongoRepository<Item, String> {
     List<Item> findAllByOrderByCriadoEmDesc();
 
     List<Item> findByTipoOrderByCriadoEmDesc(Tipo tipo);
+
+    List<Item> findByCriadoEmGreaterThanEqual(Instant desde);
 }

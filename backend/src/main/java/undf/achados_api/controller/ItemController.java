@@ -1,6 +1,7 @@
 package undf.achados_api.controller;
 
 import java.time.Instant;
+import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -14,6 +15,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.server.ResponseStatusException;
 
 
 import jakarta.validation.Valid;
@@ -33,11 +35,25 @@ public class ItemController {
     }
 
     @GetMapping
-    public List<Item> listar(@RequestParam(required = false) Tipo tipo) {
-        if (tipo == null) {
-            return repository.findAllByOrderByCriadoEmDesc();
-        }
-        return repository.findByTipoOrderByCriadoEmDesc(tipo);
+    public List<Item> listar(@RequestParam(required = false) Tipo tipo,
+            @RequestParam(required = false) String busca) {
+        List<Item> itens = tipo == null
+                ? repository.findAllByOrderByCriadoEmDesc()
+                : repository.findByTipoOrderByCriadoEmDesc(tipo);
+        return ItemConsultas.filtrar(itens, busca);
+    }
+
+    @GetMapping("/estatisticas")
+    public EstatisticasResponse estatisticas(@RequestParam(defaultValue = "30d") String periodo) {
+        long dias = switch (periodo) {
+            case "7d" -> 7;
+            case "30d" -> 30;
+            case "90d" -> 90;
+            default -> throw new ResponseStatusException(
+                    HttpStatus.BAD_REQUEST, "Período inválido. Use 7d, 30d ou 90d.");
+        };
+        Instant desde = Instant.now().minus(dias, ChronoUnit.DAYS);
+        return ItemConsultas.estatisticas(repository.findByCriadoEmGreaterThanEqual(desde));
     }
 
     @PostMapping

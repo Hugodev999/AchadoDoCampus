@@ -1,4 +1,8 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
+
+import 'api_service.dart';
 
 const Color _searchBlue = Color(0xFF2563EB);
 const Color _searchInk = Color(0xFF15233B);
@@ -14,47 +18,80 @@ class SearchPage extends StatefulWidget {
 }
 
 class _SearchPageState extends State<SearchPage> {
+  final ApiService _api = ApiService();
   final TextEditingController _searchController = TextEditingController();
-  final List<String> _recentSearches = [
-    'Mochila preta',
-    'Óculos de grau armação azul',
-    'Caderno de cálculo',
-    'Chaves com chaveiro urso',
-  ];
+  final List<String> _recentSearches = [];
+  Timer? _debounce;
+  int _requestId = 0;
+  List<_SearchItem> _items = [];
+  bool _loading = true;
+  String? _error;
   String _query = '';
   _SearchFilter _filter = _SearchFilter.all;
 
-  List<_SearchItem> get _filteredItems {
-    final normalizedQuery = _query.trim().toLowerCase();
-    return _searchItems.where((item) {
-      final matchesQuery =
-          normalizedQuery.isEmpty ||
-          '${item.title} ${item.location}'.toLowerCase().contains(
-            normalizedQuery,
-          );
-      final matchesFilter =
-          _filter == _SearchFilter.all ||
-          (_filter == _SearchFilter.lost && item.isLost) ||
-          (_filter == _SearchFilter.found && !item.isLost);
-      return matchesQuery && matchesFilter;
-    }).toList();
+  @override
+  void initState() {
+    super.initState();
+    _load(showSpinner: false);
   }
 
   @override
   void dispose() {
+    _debounce?.cancel();
     _searchController.dispose();
     super.dispose();
   }
 
+  Future<void> _load({bool showSpinner = true}) async {
+    final requestId = ++_requestId;
+    if (showSpinner) {
+      setState(() {
+        _loading = true;
+        _error = null;
+      });
+    }
+    try {
+      final items = await _api.fetchItems(
+        tipo: switch (_filter) {
+          _SearchFilter.lost => 'PERDIDO',
+          _SearchFilter.found => 'ENCONTRADO',
+          _SearchFilter.all => null,
+        },
+        busca: _query,
+      );
+      if (!mounted || requestId != _requestId) return;
+      setState(() {
+        _items = items.map(_SearchItem.fromApi).toList();
+        _loading = false;
+        _error = null;
+      });
+    } on ApiException catch (e) {
+      if (!mounted || requestId != _requestId) return;
+      setState(() {
+        _error = e.message;
+        _loading = false;
+      });
+    }
+  }
+
+  void _onQueryChanged(String value) {
+    _query = value;
+    _debounce?.cancel();
+    _debounce = Timer(const Duration(milliseconds: 350), _load);
+  }
+
   void _selectRecentSearch(String query) {
+    _debounce?.cancel();
     _searchController.text = query;
     setState(() => _query = query);
+    _load();
   }
 
   void _submitSearch(String query) {
     final value = query.trim();
     if (value.isEmpty) return;
 
+    _debounce?.cancel();
     setState(() {
       _query = value;
       _recentSearches.remove(value);
@@ -63,9 +100,11 @@ class _SearchPageState extends State<SearchPage> {
         _recentSearches.removeLast();
       }
     });
+    _load();
   }
 
   void _clearRecentSearches() {
+    _debounce?.cancel();
     _searchController.clear();
     FocusScope.of(context).unfocus();
     setState(() {
@@ -73,6 +112,7 @@ class _SearchPageState extends State<SearchPage> {
       _query = '';
       _filter = _SearchFilter.all;
     });
+    _load();
   }
 
   Future<void> _openFilters() async {
@@ -87,11 +127,12 @@ class _SearchPageState extends State<SearchPage> {
 
     if (!mounted || selectedFilter == null) return;
     setState(() => _filter = selectedFilter);
+    _load();
   }
 
   @override
   Widget build(BuildContext context) {
-    final items = _filteredItems;
+    final items = _items;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -106,9 +147,18 @@ class _SearchPageState extends State<SearchPage> {
                 _buildRecentSearches(),
               ],
               const SizedBox(height: 22),
-              _buildRecentItemsHeader(items.length),
+              _buildRecentItemsHeader(
+                _loading || _error != null ? null : items.length,
+              ),
               const SizedBox(height: 10),
-              if (items.isEmpty)
+              if (_loading)
+                const Padding(
+                  padding: EdgeInsets.symmetric(vertical: 36),
+                  child: Center(child: CircularProgressIndicator()),
+                )
+              else if (_error != null)
+                _SearchError(message: _error!, onRetry: _load)
+              else if (items.isEmpty)
                 const _EmptySearchResults()
               else
                 _buildItemsGrid(items),
@@ -159,7 +209,7 @@ class _SearchPageState extends State<SearchPage> {
   Widget _buildSearchField() {
     return TextField(
       controller: _searchController,
-      onChanged: (value) => setState(() => _query = value),
+      onChanged: _onQueryChanged,
       onSubmitted: _submitSearch,
       textInputAction: TextInputAction.search,
       decoration: InputDecoration(
@@ -223,8 +273,10 @@ class _SearchPageState extends State<SearchPage> {
     );
   }
 
-  Widget _buildRecentItemsHeader(int count) {
-    final itemCountLabel = count == 1
+  Widget _buildRecentItemsHeader(int? count) {
+    final itemCountLabel = count == null
+        ? ''
+        : count == 1
         ? '1 item próximo ao campus'
         : '$count itens próximos ao campus';
     return Column(
@@ -559,59 +611,86 @@ class _SearchItem {
     this.imageProtected = false,
     this.isPhone = false,
   });
+
+  /// Itens encontrados não mostram foto, para que só o dono consiga
+  /// descrevê-los com precisão. O ícone vem do título e da categoria.
+  factory _SearchItem.fromApi(ApiItem item) {
+    final text = '${item.titulo} ${item.categoria}'.toLowerCase();
+    bool has(List<String> words) => words.any(text.contains);
+
+    final isPhone = has(['iphone', 'celular', 'smartphone']);
+    final IconData icon;
+    if (isPhone) {
+      icon = Icons.phone_iphone;
+    } else if (has(['airpod', 'fone', 'headphone'])) {
+      icon = Icons.headphones;
+    } else if (has(['mochila', 'bolsa'])) {
+      icon = Icons.backpack_outlined;
+    } else if (has(['chave'])) {
+      icon = Icons.key;
+    } else if (has(['óculos', 'oculos'])) {
+      icon = Icons.visibility_outlined;
+    } else if (has(['carteira'])) {
+      icon = Icons.wallet;
+    } else if (has(['eletrônicos', 'eletronicos'])) {
+      icon = Icons.devices;
+    } else if (has(['documento'])) {
+      icon = Icons.description_outlined;
+    } else if (has(['vestuário', 'vestuario'])) {
+      icon = Icons.checkroom;
+    } else {
+      icon = Icons.inventory_2_outlined;
+    }
+
+    final Color color;
+    if (has(['eletrônicos', 'eletronicos'])) {
+      color = const Color(0xFF34445B);
+    } else if (has(['documento'])) {
+      color = const Color(0xFF7C654C);
+    } else if (has(['vestuário', 'vestuario'])) {
+      color = const Color(0xFF537DA8);
+    } else {
+      color = const Color(0xFFBEAA74);
+    }
+
+    return _SearchItem(
+      title: item.titulo,
+      timeAgo: item.timeAgo,
+      location: item.local,
+      isLost: item.isLost,
+      icon: icon,
+      imageColor: color,
+      imageProtected: !item.isLost,
+      isPhone: isPhone,
+    );
+  }
 }
 
-const List<_SearchItem> _searchItems = [
-  _SearchItem(
-    title: 'iPhone 14 Preto',
-    timeAgo: '1h atrás',
-    location: 'Biblioteca Central',
-    isLost: true,
-    icon: Icons.phone_iphone,
-    imageColor: Color(0xFF262626),
-    isPhone: true,
-  ),
-  _SearchItem(
-    title: 'Carteira couro',
-    timeAgo: '2h atrás',
-    location: 'Bloco A',
-    isLost: false,
-    icon: Icons.wallet,
-    imageColor: Color(0xFF7C654C),
-    imageProtected: true,
-  ),
-  _SearchItem(
-    title: 'Mochila preta',
-    timeAgo: '3h atrás',
-    location: 'Biblioteca Central',
-    isLost: true,
-    icon: Icons.backpack_outlined,
-    imageColor: Color(0xFF34445B),
-  ),
-  _SearchItem(
-    title: 'AirPods Pro',
-    timeAgo: '4h atrás',
-    location: 'Laboratório de informática',
-    isLost: false,
-    icon: Icons.headphones,
-    imageColor: Color(0xFFB7D9F5),
-    imageProtected: true,
-  ),
-  _SearchItem(
-    title: 'Óculos de grau azul',
-    timeAgo: '5h atrás',
-    location: 'Bloco C',
-    isLost: true,
-    icon: Icons.visibility_outlined,
-    imageColor: Color(0xFF537DA8),
-  ),
-  _SearchItem(
-    title: 'Chaves com chaveiro urso',
-    timeAgo: '6h atrás',
-    location: 'Restaurante Universitário',
-    isLost: false,
-    icon: Icons.key,
-    imageColor: Color(0xFFBEAA74),
-    imageProtected: true,
-  ),
-];
+class _SearchError extends StatelessWidget {
+  final String message;
+  final VoidCallback onRetry;
+
+  const _SearchError({required this.message, required this.onRetry});
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 36),
+      child: Column(
+        children: [
+          const Icon(Icons.cloud_off_outlined, size: 38, color: _searchMuted),
+          const SizedBox(height: 8),
+          Text(
+            message,
+            textAlign: TextAlign.center,
+            style: const TextStyle(color: _searchInk, fontSize: 12),
+          ),
+          TextButton(
+            onPressed: onRetry,
+            child: const Text('Tentar novamente'),
+          ),
+        ],
+      ),
+    );
+  }
+}

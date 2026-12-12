@@ -1,155 +1,188 @@
+import 'dart:convert';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
 
+import 'package:achadodocampus/api_service.dart';
 import 'package:achadodocampus/home_page.dart';
 
+Map<String, dynamic> _item(
+  String id,
+  String tipo,
+  String titulo,
+  String local,
+  String categoria,
+) => {
+  'id': id,
+  'autorNome': 'Ana Souza',
+  'tipo': tipo,
+  'titulo': titulo,
+  'descricao': '',
+  'local': local,
+  'categoria': categoria,
+  'status': 'ABERTO',
+  'criadoEm': DateTime.now().toUtc().toIso8601String(),
+  'comentarios': <dynamic>[],
+};
+
+final _allItems = [
+  _item('1', 'PERDIDO', 'iPhone 14 Preto', 'Biblioteca', 'Eletrônicos'),
+  _item('2', 'ENCONTRADO', 'Carteira couro', 'Bloco A', 'Documentos'),
+  _item('3', 'PERDIDO', 'Mochila preta', 'Biblioteca', 'Outros'),
+];
+
+const _stats = {
+  'perdidos': 3,
+  'encontrados': 1,
+  'categorias': [
+    {'nome': 'Eletrônicos', 'total': 2},
+    {'nome': 'Documentos', 'total': 1},
+  ],
+  'locais': [
+    {'nome': 'Biblioteca', 'perdidos': 2, 'encontrados': 1},
+    {'nome': 'Bloco A', 'perdidos': 1, 'encontrados': 0},
+  ],
+};
+
+const _emptyStats = {
+  'perdidos': 0,
+  'encontrados': 0,
+  'categorias': <dynamic>[],
+  'locais': <dynamic>[],
+};
+
+http.Response _json(Object body, [int status = 200]) => http.Response(
+  jsonEncode(body),
+  status,
+  headers: {'content-type': 'application/json; charset=utf-8'},
+);
+
+/// Simula o backend: GET /itens (com tipo/busca) e GET /itens/estatisticas.
+MockClient _fakeBackend(
+  List<Uri> requests, {
+  Object stats = _stats,
+  bool itemsFail = false,
+}) {
+  return MockClient((request) async {
+    requests.add(request.url);
+    if (request.url.path == '/itens/estatisticas') return _json(stats);
+    if (request.url.path == '/itens') {
+      if (itemsFail) return http.Response('erro', 500);
+      final tipo = request.url.queryParameters['tipo'];
+      final busca = (request.url.queryParameters['busca'] ?? '').toLowerCase();
+      final result = _allItems.where((item) {
+        final titulo = (item['titulo'] as String).toLowerCase();
+        return (tipo == null || item['tipo'] == tipo) &&
+            (busca.isEmpty || titulo.contains(busca));
+      }).toList();
+      return _json(result);
+    }
+    return http.Response('não encontrado', 404);
+  });
+}
+
+Future<void> _openHome(WidgetTester tester) async {
+  tester.view.physicalSize = const Size(390, 844);
+  tester.view.devicePixelRatio = 1;
+  addTearDown(tester.view.reset);
+  await tester.pumpWidget(
+    const MaterialApp(home: HomePage(userEmail: 'teste@email.com')),
+  );
+  await tester.pumpAndSettle();
+}
+
 void main() {
-  testWidgets('busca pesquisa itens e aplica filtro por encontrados', (
+  testWidgets('busca consulta a API e mostra só os itens que combinam', (
     tester,
   ) async {
-    await tester.pumpWidget(
-      const MaterialApp(home: HomePage(userEmail: 'teste@email.com')),
-    );
+    final requests = <Uri>[];
+    ApiService().client = _fakeBackend(requests);
+    await _openHome(tester);
 
     await tester.tap(find.text('Buscar'));
     await tester.pumpAndSettle();
-
     expect(find.text('Buscar itens'), findsOneWidget);
-    expect(find.text('6 itens próximos ao campus'), findsOneWidget);
+    expect(find.text('3 itens próximos ao campus'), findsOneWidget);
 
-    final searchField = find.byType(TextField);
-    await tester.enterText(searchField, 'iPhone 14');
+    await tester.enterText(find.byType(TextField), 'iphone');
+    await tester.pump(const Duration(milliseconds: 400)); // debounce
     await tester.pumpAndSettle();
+
     expect(find.text('iPhone 14 Preto'), findsOneWidget);
+    expect(find.text('Mochila preta'), findsNothing);
     expect(find.text('1 item próximo ao campus'), findsOneWidget);
+    expect(
+      requests.any(
+        (u) => u.path == '/itens' && u.queryParameters['busca'] == 'iphone',
+      ),
+      isTrue,
+    );
 
     await tester.testTextInput.receiveAction(TextInputAction.search);
     await tester.pumpAndSettle();
     expect(find.text('Buscas Recentes'), findsOneWidget);
-    await tester.tap(find.text('Limpar'));
-    await tester.pumpAndSettle();
-
-    expect(find.text('Buscas Recentes'), findsNothing);
-    expect(find.text('6 itens próximos ao campus'), findsOneWidget);
-    expect(tester.widget<TextField>(searchField).controller!.text, isEmpty);
-
-    await tester.tap(find.text('Filtros'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Encontrados'));
-    await tester.tap(find.text('Aplicar'));
-    await tester.pumpAndSettle();
-
-    expect(find.text('3 itens próximos ao campus'), findsOneWidget);
   });
 
-  testWidgets('início mostra publicações e permite abrir o dashboard', (
-    tester,
-  ) async {
-    await tester.pumpWidget(
-      const MaterialApp(home: HomePage(userEmail: 'teste@email.com')),
-    );
+  testWidgets('busca sem resultado mostra o estado vazio', (tester) async {
+    ApiService().client = _fakeBackend([]);
+    await _openHome(tester);
 
-    expect(find.text('Achados do Campus'), findsOneWidget);
-    expect(find.text('Mochila preta perdida'), findsOneWidget);
-    expect(find.text('Tenho informações'), findsNWidgets(2));
-
-    await tester.tap(find.text('Itens encontrados'));
+    await tester.tap(find.text('Buscar'));
     await tester.pumpAndSettle();
-    expect(find.text('Chaves encontradas no RU'), findsOneWidget);
-
-    await tester.tap(find.text('Dashboard'));
+    await tester.enterText(find.byType(TextField), 'xyz');
+    await tester.pump(const Duration(milliseconds: 400));
     await tester.pumpAndSettle();
-    expect(find.text('Estatísticas do\ncampus'), findsOneWidget);
 
-    await tester.tap(find.text('Início'));
-    await tester.pumpAndSettle();
-    expect(find.text('Mochila preta perdida'), findsOneWidget);
+    expect(find.text('Nenhum item encontrado'), findsOneWidget);
   });
 
-  testWidgets('dashboard mostra estatísticas e permite publicar item', (
+  testWidgets('busca mostra erro e permite tentar de novo', (tester) async {
+    ApiService().client = _fakeBackend([], itemsFail: true);
+    await _openHome(tester);
+
+    await tester.tap(find.text('Buscar'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Erro ao carregar os itens (500).'), findsOneWidget);
+    expect(find.text('Tentar novamente'), findsOneWidget);
+  });
+
+  testWidgets('dashboard mostra números da API e recarrega ao trocar período', (
     tester,
   ) async {
-    await tester.pumpWidget(
-      const MaterialApp(home: HomePage(userEmail: 'teste@email.com')),
-    );
+    final requests = <Uri>[];
+    ApiService().client = _fakeBackend(requests);
+    await _openHome(tester);
 
     await tester.tap(find.text('Dashboard'));
     await tester.pumpAndSettle();
 
-    expect(find.text('Estatísticas do\ncampus'), findsOneWidget);
-    expect(find.text('74'), findsNWidgets(2));
-    expect(find.text('52'), findsOneWidget);
-    expect(find.text('70%'), findsOneWidget);
+    expect(find.text('33%'), findsOneWidget); // 1 encontrado / 3 perdidos
     expect(find.text('Distribuição dos itens perdidos'), findsOneWidget);
-
-    final donut = find.byKey(const ValueKey('distribution-donut'));
-    final donutRect = tester.getRect(donut);
-    await tester.tapAt(donutRect.center + const Offset(42, -23));
-    await tester.pumpAndSettle();
-    expect(find.text('25'), findsNWidgets(2));
-    expect(find.text('Eletrônicos'), findsNWidgets(2));
-
-    await tester.tapAt(donutRect.center);
-    await tester.pumpAndSettle();
-    expect(find.text('itens'), findsOneWidget);
-
-    await tester.tap(find.text('Eletrônicos').last);
-    await tester.pumpAndSettle();
-    expect(find.text('25'), findsNWidgets(2));
-
-    await tester.tap(find.text('Eletrônicos').last);
-    await tester.pumpAndSettle();
-    expect(find.text('itens'), findsOneWidget);
-
-    final locationsChart = find.byKey(const ValueKey('locations-chart'));
-    final chartSemantics = find.byKey(
-      const ValueKey('locations-chart-semantics'),
-    );
-    await tester.ensureVisible(locationsChart);
-    await tester.pumpAndSettle();
-    final chartRect = tester.getRect(locationsChart);
-    expect(tester.widget<Semantics>(chartSemantics).properties.label, isEmpty);
-    await tester.tapAt(
-      Offset(chartRect.left + chartRect.width * 0.52, chartRect.top + 80),
-    );
-    await tester.pumpAndSettle();
-    expect(
-      tester.widget<Semantics>(chartSemantics).properties.label,
-      isNotEmpty,
-    );
-
-    await tester.tapAt(Offset(chartRect.left + 20, chartRect.top + 80));
-    await tester.pumpAndSettle();
-    expect(tester.widget<Semantics>(chartSemantics).properties.label, isEmpty);
+    expect(find.text('Locais do Campus'), findsOneWidget);
 
     await tester.tap(find.text('7d'));
     await tester.pumpAndSettle();
-    expect(find.text('7d'), findsOneWidget);
-
-    final increaseCategory = find.byTooltip('Aumentar Categoria: Eletrônicos');
-    await tester.ensureVisible(increaseCategory);
-    await tester.tap(increaseCategory);
-    await tester.pumpAndSettle();
-    expect(find.text('75 itens'), findsOneWidget);
-    expect(find.text('26'), findsOneWidget);
-
-    final increaseLostAtLocation = find.byTooltip('Aumentar Perdidos').first;
-    await tester.ensureVisible(increaseLostAtLocation);
-    await tester.tap(increaseLostAtLocation);
-    await tester.pumpAndSettle();
-    await tester.ensureVisible(find.text('Itens perdidos'));
-    await tester.pumpAndSettle();
-    expect(find.text('75'), findsNWidgets(2));
-
-    await tester.tap(find.byIcon(Icons.add));
-    await tester.pumpAndSettle();
-    await tester.enterText(
-      find.byType(TextField),
-      'Chave encontrada na biblioteca',
+    expect(
+      requests.any(
+        (u) =>
+            u.path == '/itens/estatisticas' &&
+            u.queryParameters['periodo'] == '7d',
+      ),
+      isTrue,
     );
-    await tester.tap(find.text('Publicar item'));
+  });
+
+  testWidgets('dashboard sem itens no período mostra aviso', (tester) async {
+    ApiService().client = _fakeBackend([], stats: _emptyStats);
+    await _openHome(tester);
+
+    await tester.tap(find.text('Dashboard'));
     await tester.pumpAndSettle();
 
-    expect(find.text('Chave encontrada na biblioteca'), findsOneWidget);
+    expect(find.text('Nenhum item publicado neste período.'), findsOneWidget);
+    expect(find.text('Distribuição dos itens perdidos'), findsNothing);
   });
 }

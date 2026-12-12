@@ -2,7 +2,7 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 
-import 'app_database.dart';
+import 'api_service.dart';
 import 'auth_page.dart';
 import 'home_feed_page.dart';
 import 'search_page.dart';
@@ -13,29 +13,27 @@ const Color _muted = Color(0xFF8192AE);
 const Color _pageBackground = Color(0xFFF5F8FC);
 const double _donutGap = 0.035;
 
-// Altere estes registros para atualizar os gráficos e os totais do dashboard.
-// No gráfico por categoria, informe: nome, quantidade e cor de cada categoria.
-const List<_CategoryData> _categoryChartData = [
-  _CategoryData('Eletrônicos', 25, Color(0xFF2563EB)),
-  _CategoryData('Documentos', 16, Color(0xFF5C9BFF)),
-  _CategoryData('Vestuário', 13, Color(0xFF8FBCFF)),
-  _CategoryData('Outros', 20, Color(0xFFBED9FF)),
+// Opções do formulário de publicação. Os gráficos do dashboard usam os dados
+// reais da API (GET /itens/estatisticas).
+const List<String> _locationOptions = [
+  'Bloco A',
+  'Bloco B',
+  'Biblioteca',
+  'RU',
+  'Lab',
 ];
-
-// No gráfico por local, informe o nome e as quantidades perdidas/encontradas.
-const List<_LocationData> _locationChartData = [
-  _LocationData('Bloco A', 18, 12),
-  _LocationData('Bloco B', 14, 10),
-  _LocationData('Biblioteca', 22, 15),
-  _LocationData('RU', 9, 7),
-  _LocationData('Lab', 11, 8),
+const List<String> _categoryOptions = [
+  'Eletrônicos',
+  'Documentos',
+  'Vestuário',
+  'Outros',
 ];
-
-int _totalLostItems(List<_LocationData> locations) =>
-    locations.fold(0, (total, location) => total + location.lost);
-
-int _totalFoundItems(List<_LocationData> locations) =>
-    locations.fold(0, (total, location) => total + location.found);
+const List<Color> _categoryPalette = [
+  Color(0xFF2563EB),
+  Color(0xFF5C9BFF),
+  Color(0xFF8FBCFF),
+  Color(0xFFBED9FF),
+];
 
 int _totalCategoryItems(List<_CategoryData> categories) =>
     categories.fold(0, (total, category) => total + category.count);
@@ -50,124 +48,81 @@ class HomePage extends StatefulWidget {
 }
 
 class _HomePageState extends State<HomePage> {
-  final AppDatabase _db = AppDatabase();
-  final TextEditingController _itemController = TextEditingController();
+  final ApiService _api = ApiService();
   int _selectedNavigationIndex = 0;
+  int _feedRefresh = 0;
+  List<ApiItem> _recentItems = [];
   String _selectedPeriod = '30d';
-  late List<_CategoryData> _categoryData;
-  late List<_LocationData> _locationData;
+  ApiStats? _stats;
+  bool _statsLoading = true;
+  String? _statsError;
+  int _statsRequestId = 0;
 
   @override
   void initState() {
     super.initState();
-    _categoryData = List.of(_categoryChartData);
-    _locationData = List.of(_locationChartData);
+    _loadStats(showSpinner: false);
+    _loadRecentItems();
   }
 
-  @override
-  void dispose() {
-    _itemController.dispose();
-    super.dispose();
+  Future<void> _loadStats({bool showSpinner = true}) async {
+    final requestId = ++_statsRequestId;
+    if (showSpinner) {
+      setState(() {
+        _statsLoading = true;
+        _statsError = null;
+      });
+    }
+    try {
+      final stats = await _api.fetchStats(periodo: _selectedPeriod);
+      if (!mounted || requestId != _statsRequestId) return;
+      setState(() {
+        _stats = stats;
+        _statsLoading = false;
+        _statsError = null;
+      });
+    } on ApiException catch (e) {
+      if (!mounted || requestId != _statsRequestId) return;
+      setState(() {
+        _statsError = e.message;
+        _statsLoading = false;
+      });
+    }
   }
 
-  void _addNewItem() {
-    final item = _itemController.text.trim();
-    if (item.isEmpty) return;
-
-    _db.addItem(widget.userEmail, item);
-    _itemController.clear();
-    Navigator.pop(context);
-    setState(() {});
+  Future<void> _loadRecentItems() async {
+    try {
+      final items = await _api.fetchItems();
+      if (!mounted) return;
+      setState(() => _recentItems = items.take(3).toList());
+    } on ApiException {
+      if (!mounted) return;
+      setState(() => _recentItems = []);
+    }
   }
 
-  void _showAddItemModal() {
-    showModalBottomSheet<void>(
+  Future<void> _showAddItemModal() async {
+    final published = await showModalBottomSheet<bool>(
       context: context,
       isScrollControlled: true,
       backgroundColor: Colors.white,
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
       ),
-      builder: (context) => Padding(
-        padding: EdgeInsets.only(
-          bottom: MediaQuery.of(context).viewInsets.bottom,
-          left: 20,
-          right: 20,
-          top: 24,
-        ),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            const Text(
-              'Cadastrar item perdido/achado',
-              style: TextStyle(
-                color: _ink,
-                fontSize: 18,
-                fontWeight: FontWeight.w700,
-              ),
-            ),
-            const SizedBox(height: 14),
-            TextField(
-              controller: _itemController,
-              maxLines: 4,
-              decoration: InputDecoration(
-                hintText: 'Descreva o item e o local...',
-                border: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(12),
-                ),
-              ),
-            ),
-            const SizedBox(height: 16),
-            FilledButton(
-              onPressed: _addNewItem,
-              style: FilledButton.styleFrom(
-                backgroundColor: _blue,
-                padding: const EdgeInsets.symmetric(vertical: 14),
-              ),
-              child: const Text('Publicar item'),
-            ),
-            const SizedBox(height: 20),
-          ],
-        ),
-      ),
+      builder: (context) => const _AddItemSheet(),
     );
+    if (published != true || !mounted) return;
+    setState(() => _feedRefresh++);
+    _loadRecentItems();
+    _loadStats();
   }
 
   void _logout() {
+    _api.logout();
     Navigator.pushReplacement(
       context,
       MaterialPageRoute<void>(builder: (context) => const AuthPage()),
     );
-  }
-
-  void _changeCategoryCount(int index, int change) {
-    setState(() {
-      final category = _categoryData[index];
-      _categoryData[index] = _CategoryData(
-        category.name,
-        math.max(0, category.count + change),
-        category.color,
-      );
-    });
-  }
-
-  void _changeLocationCount(int index, bool isLost, int change) {
-    setState(() {
-      final location = _locationData[index];
-      _locationData[index] = _LocationData(
-        location.name,
-        isLost ? math.max(0, location.lost + change) : location.lost,
-        isLost ? location.found : math.max(0, location.found + change),
-      );
-    });
-  }
-
-  void _resetChartData() {
-    setState(() {
-      _categoryData = List.of(_categoryChartData);
-      _locationData = List.of(_locationChartData);
-    });
   }
 
   void _selectNavigationItem(int index) {
@@ -178,6 +133,10 @@ class _HomePageState extends State<HomePage> {
 
     if (index == 0 || index == 1 || index == 4) {
       setState(() => _selectedNavigationIndex = index);
+      if (index == 4) {
+        _loadStats();
+        _loadRecentItems();
+      }
     }
   }
 
@@ -190,7 +149,10 @@ class _HomePageState extends State<HomePage> {
         child: switch (_selectedNavigationIndex) {
           1 => const SearchPage(),
           4 => _buildDashboard(),
-          _ => HomeFeedPage(onPublish: _showAddItemModal),
+          _ => HomeFeedPage(
+            key: ValueKey(_feedRefresh),
+            onPublish: _showAddItemModal,
+          ),
         },
       ),
       bottomNavigationBar: _DashboardNavigation(
@@ -207,7 +169,9 @@ class _HomePageState extends State<HomePage> {
         _DashboardHeader(
           selectedPeriod: _selectedPeriod,
           onPeriodChanged: (period) {
+            if (period == _selectedPeriod) return;
             setState(() => _selectedPeriod = period);
+            _loadStats();
           },
           onLogout: _logout,
         ),
@@ -216,33 +180,80 @@ class _HomePageState extends State<HomePage> {
             padding: const EdgeInsets.fromLTRB(18, 15, 18, 18),
             child: Column(
               children: [
-                _StatisticsCards(
-                  lostTotal: _totalLostItems(_locationData),
-                  foundTotal: _totalFoundItems(_locationData),
-                ),
-                const SizedBox(height: 14),
-                _DistributionCard(categories: _categoryData),
-                const SizedBox(height: 14),
-                _LocationsCard(locations: _locationData),
-                // INÍCIO DOS CONTROLES TEMPORÁRIOS: remover este bloco após a demonstração.
-                const SizedBox(height: 14),
-                _TemporaryChartControls(
-                  categories: _categoryData,
-                  locations: _locationData,
-                  onCategoryChanged: _changeCategoryCount,
-                  onLocationChanged: _changeLocationCount,
-                  onReset: _resetChartData,
-                ),
-                // FIM DOS CONTROLES TEMPORÁRIOS.
-                if (_db.getItems(widget.userEmail).isNotEmpty) ...[
+                _buildStatsSection(),
+                if (_recentItems.isNotEmpty) ...[
                   const SizedBox(height: 14),
-                  _RecentItemsCard(items: _db.getItems(widget.userEmail)),
+                  _RecentItemsCard(items: _recentItems),
                 ],
                 const SizedBox(height: 12),
               ],
             ),
           ),
         ),
+      ],
+    );
+  }
+
+  Widget _buildStatsSection() {
+    if (_statsLoading) {
+      return const Padding(
+        padding: EdgeInsets.symmetric(vertical: 48),
+        child: Center(child: CircularProgressIndicator()),
+      );
+    }
+    final stats = _stats;
+    if (_statsError != null || stats == null) {
+      return _DashboardCard(
+        child: Column(
+          children: [
+            Text(
+              _statsError ?? 'Não foi possível carregar as estatísticas.',
+              textAlign: TextAlign.center,
+              style: const TextStyle(color: _muted, fontSize: 12),
+            ),
+            TextButton(
+              onPressed: _loadStats,
+              child: const Text('Tentar novamente'),
+            ),
+          ],
+        ),
+      );
+    }
+
+    final categories = [
+      for (var i = 0; i < stats.categorias.length; i++)
+        _CategoryData(
+          stats.categorias[i].nome,
+          stats.categorias[i].total,
+          _categoryPalette[i % _categoryPalette.length],
+        ),
+    ];
+    final locations = stats.locais
+        .take(5)
+        .map((l) => _LocationData(l.nome, l.perdidos, l.encontrados))
+        .toList();
+
+    return Column(
+      children: [
+        _StatisticsCards(
+          lostTotal: stats.perdidos,
+          foundTotal: stats.encontrados,
+        ),
+        const SizedBox(height: 14),
+        if (stats.perdidos + stats.encontrados == 0)
+          const _DashboardCard(
+            child: Center(
+              child: Text(
+                'Nenhum item publicado neste período.',
+                style: TextStyle(color: _muted, fontSize: 12),
+              ),
+            ),
+          )
+        else ...[
+          _DistributionCard(categories: categories),
+          const SizedBox(height: 14),
+          _LocationsCard(locations: locations),
+        ],
       ],
     );
   }
@@ -779,197 +790,8 @@ class _LocationsCardState extends State<_LocationsCard> {
 }
 
 // TEMPORÁRIO: interface independente para ajustar dados durante demonstrações.
-class _TemporaryChartControls extends StatelessWidget {
-  final List<_CategoryData> categories;
-  final List<_LocationData> locations;
-  final void Function(int index, int change) onCategoryChanged;
-  final void Function(int index, bool isLost, int change) onLocationChanged;
-  final VoidCallback onReset;
-
-  const _TemporaryChartControls({
-    required this.categories,
-    required this.locations,
-    required this.onCategoryChanged,
-    required this.onLocationChanged,
-    required this.onReset,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    return _DashboardCard(
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              const Expanded(
-                child: Text(
-                  'CONTROLES TEMPORÁRIOS DO GRÁFICO',
-                  style: TextStyle(
-                    color: _ink,
-                    fontSize: 11,
-                    fontWeight: FontWeight.w700,
-                  ),
-                ),
-              ),
-              TextButton.icon(
-                onPressed: onReset,
-                icon: const Icon(Icons.refresh, size: 15),
-                label: const Text('Restaurar'),
-                style: TextButton.styleFrom(
-                  foregroundColor: _blue,
-                  visualDensity: VisualDensity.compact,
-                ),
-              ),
-            ],
-          ),
-          const Text(
-            'AJUSTES DE DEMONSTRAÇÃO · REMOVER DEPOIS',
-            style: TextStyle(
-              color: Color(0xFFDC2626),
-              fontSize: 9,
-              fontWeight: FontWeight.w700,
-            ),
-          ),
-          const SizedBox(height: 12),
-          const Text(
-            'Itens por categoria',
-            style: TextStyle(
-              color: _muted,
-              fontSize: 10,
-              fontWeight: FontWeight.w600,
-            ),
-          ),
-          const SizedBox(height: 4),
-          ...categories.asMap().entries.map((entry) {
-            final index = entry.key;
-            final category = entry.value;
-            return _TemporaryControlRow(
-              label: 'Categoria: ${category.name}',
-              value: category.count,
-              onDecrease: () => onCategoryChanged(index, -1),
-              onIncrease: () => onCategoryChanged(index, 1),
-            );
-          }),
-          const Divider(height: 20),
-          const Text(
-            'Itens por local',
-            style: TextStyle(
-              color: _muted,
-              fontSize: 10,
-              fontWeight: FontWeight.w600,
-            ),
-          ),
-          const SizedBox(height: 8),
-          ...locations.asMap().entries.map((entry) {
-            final index = entry.key;
-            final location = entry.value;
-            return Padding(
-              padding: const EdgeInsets.only(bottom: 10),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    'Local: ${location.name}',
-                    style: const TextStyle(
-                      color: _ink,
-                      fontSize: 10,
-                      fontWeight: FontWeight.w600,
-                    ),
-                  ),
-                  Row(
-                    children: [
-                      Expanded(
-                        child: _TemporaryControlRow(
-                          label: 'Perdidos',
-                          value: location.lost,
-                          onDecrease: () => onLocationChanged(index, true, -1),
-                          onIncrease: () => onLocationChanged(index, true, 1),
-                        ),
-                      ),
-                      Expanded(
-                        child: _TemporaryControlRow(
-                          label: 'Encontrados',
-                          value: location.found,
-                          onDecrease: () => onLocationChanged(index, false, -1),
-                          onIncrease: () => onLocationChanged(index, false, 1),
-                        ),
-                      ),
-                    ],
-                  ),
-                ],
-              ),
-            );
-          }),
-        ],
-      ),
-    );
-  }
-}
-
-class _TemporaryControlRow extends StatelessWidget {
-  final String label;
-  final int value;
-  final VoidCallback onDecrease;
-  final VoidCallback onIncrease;
-
-  const _TemporaryControlRow({
-    required this.label,
-    required this.value,
-    required this.onDecrease,
-    required this.onIncrease,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    return Row(
-      children: [
-        Expanded(
-          child: Text(
-            label,
-            style: const TextStyle(color: _ink, fontSize: 9),
-            overflow: TextOverflow.ellipsis,
-          ),
-        ),
-        IconButton(
-          onPressed: value == 0 ? null : onDecrease,
-          icon: const Icon(Icons.remove_circle_outline, size: 18),
-          color: _blue,
-          disabledColor: const Color(0xFFCBD5E1),
-          padding: EdgeInsets.zero,
-          constraints: const BoxConstraints.tightFor(width: 26, height: 30),
-          visualDensity: VisualDensity.compact,
-          tooltip: 'Diminuir $label',
-        ),
-        SizedBox(
-          width: 30,
-          child: Text(
-            '${value}x',
-            textAlign: TextAlign.center,
-            style: const TextStyle(
-              color: _ink,
-              fontSize: 10,
-              fontWeight: FontWeight.w600,
-            ),
-          ),
-        ),
-        IconButton(
-          onPressed: onIncrease,
-          icon: const Icon(Icons.add_circle_outline, size: 18),
-          color: _blue,
-          padding: EdgeInsets.zero,
-          constraints: const BoxConstraints.tightFor(width: 26, height: 30),
-          visualDensity: VisualDensity.compact,
-          tooltip: 'Aumentar $label',
-        ),
-      ],
-    );
-  }
-}
-
-// FIM DA ÁREA TEMPORÁRIA DOS CONTROLES DO GRÁFICO.
 class _RecentItemsCard extends StatelessWidget {
-  final List<String> items;
+  final List<ApiItem> items;
 
   const _RecentItemsCard({required this.items});
 
@@ -1003,7 +825,9 @@ class _RecentItemsCard extends StatelessWidget {
                       const SizedBox(width: 8),
                       Expanded(
                         child: Text(
-                          item,
+                          '${item.titulo} · ${item.local}',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
                           style: const TextStyle(color: _ink, fontSize: 11),
                         ),
                       ),
@@ -1416,6 +1240,163 @@ class _NavigationItem extends StatelessWidget {
             ),
           ),
         ],
+      ),
+    );
+  }
+}
+
+class _AddItemSheet extends StatefulWidget {
+  const _AddItemSheet();
+
+  @override
+  State<_AddItemSheet> createState() => _AddItemSheetState();
+}
+
+class _AddItemSheetState extends State<_AddItemSheet> {
+  final ApiService _api = ApiService();
+  final TextEditingController _titleController = TextEditingController();
+  final TextEditingController _descriptionController = TextEditingController();
+  String _type = 'PERDIDO';
+  String? _location;
+  String? _category;
+  bool _saving = false;
+  String? _error;
+
+  @override
+  void dispose() {
+    _titleController.dispose();
+    _descriptionController.dispose();
+    super.dispose();
+  }
+
+  InputDecoration _fieldDecoration(String label) {
+    return InputDecoration(
+      labelText: label,
+      border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+    );
+  }
+
+  Future<void> _submit() async {
+    final title = _titleController.text.trim();
+    if (title.isEmpty || _location == null || _category == null) {
+      setState(() => _error = 'Informe o título, o local e a categoria.');
+      return;
+    }
+    setState(() {
+      _saving = true;
+      _error = null;
+    });
+    try {
+      await _api.createItem(
+        tipo: _type,
+        titulo: title,
+        descricao: _descriptionController.text.trim(),
+        local: _location!,
+        categoria: _category!,
+      );
+      if (!mounted) return;
+      Navigator.pop(context, true);
+    } on ApiException catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _saving = false;
+        _error = e.message;
+      });
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: EdgeInsets.only(
+        bottom: MediaQuery.of(context).viewInsets.bottom,
+        left: 20,
+        right: 20,
+        top: 24,
+      ),
+      child: SingleChildScrollView(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            const Text(
+              'Cadastrar item perdido/achado',
+              style: TextStyle(
+                color: _ink,
+                fontSize: 18,
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+            const SizedBox(height: 14),
+            SegmentedButton<String>(
+              segments: const [
+                ButtonSegment(value: 'PERDIDO', label: Text('Perdi')),
+                ButtonSegment(value: 'ENCONTRADO', label: Text('Achei')),
+              ],
+              selected: {_type},
+              onSelectionChanged: (selection) {
+                setState(() => _type = selection.first);
+              },
+            ),
+            const SizedBox(height: 12),
+            TextField(
+              controller: _titleController,
+              textCapitalization: TextCapitalization.sentences,
+              decoration: _fieldDecoration('Título (ex.: Mochila preta)'),
+            ),
+            const SizedBox(height: 12),
+            DropdownButtonFormField<String>(
+              initialValue: _location,
+              decoration: _fieldDecoration('Local'),
+              items: _locationOptions
+                  .map((name) => DropdownMenuItem(value: name, child: Text(name)))
+                  .toList(),
+              onChanged: (value) => setState(() => _location = value),
+            ),
+            const SizedBox(height: 12),
+            DropdownButtonFormField<String>(
+              initialValue: _category,
+              decoration: _fieldDecoration('Categoria'),
+              items: _categoryOptions
+                  .map((name) => DropdownMenuItem(value: name, child: Text(name)))
+                  .toList(),
+              onChanged: (value) => setState(() => _category = value),
+            ),
+            const SizedBox(height: 12),
+            TextField(
+              controller: _descriptionController,
+              maxLines: 3,
+              textCapitalization: TextCapitalization.sentences,
+              decoration: _fieldDecoration('Descrição (opcional)'),
+            ),
+            if (_error != null) ...[
+              const SizedBox(height: 10),
+              Text(
+                _error!,
+                style: const TextStyle(color: Color(0xFFE34D59), fontSize: 12),
+              ),
+            ],
+            const SizedBox(height: 16),
+            FilledButton(
+              onPressed: _saving ? null : _submit,
+              style: FilledButton.styleFrom(
+                backgroundColor: _blue,
+                padding: const EdgeInsets.symmetric(vertical: 14),
+              ),
+              child: _saving
+                  ? const SizedBox(
+                      height: 20,
+                      width: 20,
+                      child: CircularProgressIndicator(
+                        strokeWidth: 2,
+                        color: Colors.white,
+                      ),
+                    )
+                  : const Text('Publicar item'),
+            ),
+            const SizedBox(height: 20),
+          ],
+        ),
       ),
     );
   }
