@@ -54,6 +54,7 @@
 - `RESET_DEMO=true` recria os registros e as fotos do seed sem reiniciar o contador de protocolos. O reset é bloqueado se houver reivindicações fora do seed vinculadas aos itens de demonstração.
 - ED-01 usa uma pilha no histórico de busca da sessão, uma árvore categoria → tipo na publicação, um HashMap na consulta do nome canônico de categoria na API e uma lista ordenada no feed.
 - Passaram os 9 testes Flutter, incluindo pilha e árvore, e os 20 testes da API com MongoDB 8.0, incluindo reinício e reset do seed. `flutter analyze --no-pub --no-fatal-infos` terminou sem erros ou avisos, com 17 apontamentos informativos.
+- Revalidação em 12/12/2026 no checkout `ffe115f`: o B4a original (`e953c8a`) passou nos 23 testes da API com MongoDB 8.0 temporário em loopback e nos 11 testes Flutter. A suíte confirmou que o reinício preserva as fotos e os protocolos e que o reset mantém os dados externos à demonstração. `flutter analyze --no-pub --no-fatal-infos` registrou 19 apontamentos informativos.
 
 ## B4b — Detalhe do perdido e comentários
 
