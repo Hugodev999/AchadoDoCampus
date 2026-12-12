@@ -12,4 +12,5 @@ public record Usuario(
         String nome,
         @Indexed(unique = true) String email,
         String senhaHash,
-        Instant criadoEm) {}
+        Instant criadoEm,
+        String fotoPerfil) {}

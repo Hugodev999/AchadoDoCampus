@@ -18,6 +18,8 @@ import org.springframework.security.config.http.SessionCreationPolicy;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.security.oauth2.jose.jws.MacAlgorithm;
+import org.springframework.security.oauth2.jwt.Jwt;
+import org.springframework.security.oauth2.jwt.BadJwtException;
 import org.springframework.security.oauth2.jwt.JwtDecoder;
 import org.springframework.security.oauth2.jwt.JwtEncoder;
 import org.springframework.security.oauth2.jwt.NimbusJwtDecoder;
@@ -26,6 +28,8 @@ import org.springframework.security.web.SecurityFilterChain;
 
 
 import com.nimbusds.jose.jwk.source.ImmutableSecret;
+
+import undf.achados_api.repository.UsuarioRepository;
 
 @Configuration
 public class SecurityConfig {
@@ -47,8 +51,17 @@ public class SecurityConfig {
     }
 
     @Bean
-    JwtDecoder jwtDecoder() {
-        return NimbusJwtDecoder.withSecretKey(chave).macAlgorithm(MacAlgorithm.HS256).build();
+    JwtDecoder jwtDecoder(UsuarioRepository usuarios) {
+        JwtDecoder decoder = NimbusJwtDecoder.withSecretKey(chave)
+                .macAlgorithm(MacAlgorithm.HS256)
+                .build();
+        return token -> {
+            Jwt jwt = decoder.decode(token);
+            if (!usuarios.existsById(jwt.getSubject())) {
+                throw new BadJwtException("A conta associada a este token não existe mais.");
+            }
+            return jwt;
+        };
     }
 
     @Bean

@@ -1,11 +1,15 @@
 import 'dart:math' as math;
+import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
+import 'package:image_picker/image_picker.dart';
 
-import 'app_database.dart';
+import 'api_service.dart';
 import 'auth_page.dart';
 import 'home_feed_page.dart';
 import 'search_page.dart';
+import 'notifications_page.dart';
+import 'profile_page.dart';
 
 const Color _blue = Color(0xFF2563EB);
 const Color _ink = Color(0xFF15233B);
@@ -13,29 +17,27 @@ const Color _muted = Color(0xFF8192AE);
 const Color _pageBackground = Color(0xFFF5F8FC);
 const double _donutGap = 0.035;
 
-// Altere estes registros para atualizar os gráficos e os totais do dashboard.
-// No gráfico por categoria, informe: nome, quantidade e cor de cada categoria.
-const List<_CategoryData> _categoryChartData = [
-  _CategoryData('Eletrônicos', 25, Color(0xFF2563EB)),
-  _CategoryData('Documentos', 16, Color(0xFF5C9BFF)),
-  _CategoryData('Vestuário', 13, Color(0xFF8FBCFF)),
-  _CategoryData('Outros', 20, Color(0xFFBED9FF)),
+// Opções do formulário de publicação. Os gráficos do dashboard usam os dados
+// reais da API (GET /itens/estatisticas).
+const List<String> _locationOptions = [
+  'Bloco A',
+  'Bloco B',
+  'Biblioteca',
+  'RU',
+  'Lab',
 ];
-
-// No gráfico por local, informe o nome e as quantidades perdidas/encontradas.
-const List<_LocationData> _locationChartData = [
-  _LocationData('Bloco A', 18, 12),
-  _LocationData('Bloco B', 14, 10),
-  _LocationData('Biblioteca', 22, 15),
-  _LocationData('RU', 9, 7),
-  _LocationData('Lab', 11, 8),
+const List<String> _categoryOptions = [
+  'Eletrônicos',
+  'Documentos',
+  'Vestuário',
+  'Outros',
 ];
-
-int _totalLostItems(List<_LocationData> locations) =>
-    locations.fold(0, (total, location) => total + location.lost);
-
-int _totalFoundItems(List<_LocationData> locations) =>
-    locations.fold(0, (total, location) => total + location.found);
+const List<Color> _categoryPalette = [
+  Color(0xFF2563EB),
+  Color(0xFF5C9BFF),
+  Color(0xFF8FBCFF),
+  Color(0xFFBED9FF),
+];
 
 int _totalCategoryItems(List<_CategoryData> categories) =>
     categories.fold(0, (total, category) => total + category.count);
@@ -50,124 +52,106 @@ class HomePage extends StatefulWidget {
 }
 
 class _HomePageState extends State<HomePage> {
-  final AppDatabase _db = AppDatabase();
-  final TextEditingController _itemController = TextEditingController();
+  final ApiService _api = ApiService();
   int _selectedNavigationIndex = 0;
+  int _feedRefresh = 0;
+  int _unreadNotificationCount = 0;
+  List<ApiItem> _recentItems = [];
   String _selectedPeriod = '30d';
-  late List<_CategoryData> _categoryData;
-  late List<_LocationData> _locationData;
+  ApiStats? _stats;
+  bool _statsLoading = true;
+  String? _statsError;
+  int _statsRequestId = 0;
 
   @override
   void initState() {
     super.initState();
-    _categoryData = List.of(_categoryChartData);
-    _locationData = List.of(_locationChartData);
+    _loadStats(showSpinner: false);
+    _loadRecentItems();
+    _loadUnreadNotificationCount();
   }
 
-  @override
-  void dispose() {
-    _itemController.dispose();
-    super.dispose();
+  Future<void> _loadStats({bool showSpinner = true}) async {
+    final requestId = ++_statsRequestId;
+    if (showSpinner) {
+      setState(() {
+        _statsLoading = true;
+        _statsError = null;
+      });
+    }
+    try {
+      final stats = await _api.fetchStats(periodo: _selectedPeriod);
+      if (!mounted || requestId != _statsRequestId) return;
+      setState(() {
+        _stats = stats;
+        _statsLoading = false;
+        _statsError = null;
+      });
+    } on ApiException catch (e) {
+      if (!mounted || requestId != _statsRequestId) return;
+      setState(() {
+        _statsError = e.message;
+        _statsLoading = false;
+      });
+    }
   }
 
-  void _addNewItem() {
-    final item = _itemController.text.trim();
-    if (item.isEmpty) return;
-
-    _db.addItem(widget.userEmail, item);
-    _itemController.clear();
-    Navigator.pop(context);
-    setState(() {});
+  Future<void> _loadRecentItems() async {
+    try {
+      final items = await _api.fetchItems();
+      if (!mounted) return;
+      setState(() => _recentItems = items.take(3).toList());
+    } on ApiException {
+      if (!mounted) return;
+      setState(() => _recentItems = []);
+    }
   }
 
-  void _showAddItemModal() {
-    showModalBottomSheet<void>(
+  Future<void> _loadUnreadNotificationCount() async {
+    try {
+      final count = await _api.fetchUnreadNotificationCount();
+      if (!mounted) return;
+      setState(() => _unreadNotificationCount = count);
+    } on ApiException {
+      // A tela de notificações mostrará o erro caso a API não esteja disponível.
+    }
+  }
+
+  Future<void> _showAddItemModal() async {
+    final published = await showModalBottomSheet<bool>(
       context: context,
       isScrollControlled: true,
       backgroundColor: Colors.white,
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
       ),
-      builder: (context) => Padding(
-        padding: EdgeInsets.only(
-          bottom: MediaQuery.of(context).viewInsets.bottom,
-          left: 20,
-          right: 20,
-          top: 24,
-        ),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            const Text(
-              'Cadastrar item perdido/achado',
-              style: TextStyle(
-                color: _ink,
-                fontSize: 18,
-                fontWeight: FontWeight.w700,
-              ),
-            ),
-            const SizedBox(height: 14),
-            TextField(
-              controller: _itemController,
-              maxLines: 4,
-              decoration: InputDecoration(
-                hintText: 'Descreva o item e o local...',
-                border: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(12),
-                ),
-              ),
-            ),
-            const SizedBox(height: 16),
-            FilledButton(
-              onPressed: _addNewItem,
-              style: FilledButton.styleFrom(
-                backgroundColor: _blue,
-                padding: const EdgeInsets.symmetric(vertical: 14),
-              ),
-              child: const Text('Publicar item'),
-            ),
-            const SizedBox(height: 20),
-          ],
-        ),
-      ),
+      builder: (context) => const _AddItemSheet(),
     );
+    if (published != true || !mounted) return;
+    setState(() => _feedRefresh++);
+    _loadRecentItems();
+    _loadStats();
+  }
+
+  Future<void> _openProfile() async {
+    final deleted = await Navigator.push<bool>(
+      context,
+      MaterialPageRoute<bool>(builder: (_) => ProfilePage(onLogout: _logout)),
+    );
+    if (!mounted) return;
+    if (deleted == true) {
+      _logout();
+    } else {
+      setState(() {});
+    }
   }
 
   void _logout() {
-    Navigator.pushReplacement(
-      context,
+    _api.logout();
+    Navigator.of(context).pushAndRemoveUntil(
       MaterialPageRoute<void>(builder: (context) => const AuthPage()),
+      (route) => false,
     );
-  }
-
-  void _changeCategoryCount(int index, int change) {
-    setState(() {
-      final category = _categoryData[index];
-      _categoryData[index] = _CategoryData(
-        category.name,
-        math.max(0, category.count + change),
-        category.color,
-      );
-    });
-  }
-
-  void _changeLocationCount(int index, bool isLost, int change) {
-    setState(() {
-      final location = _locationData[index];
-      _locationData[index] = _LocationData(
-        location.name,
-        isLost ? math.max(0, location.lost + change) : location.lost,
-        isLost ? location.found : math.max(0, location.found + change),
-      );
-    });
-  }
-
-  void _resetChartData() {
-    setState(() {
-      _categoryData = List.of(_categoryChartData);
-      _locationData = List.of(_locationChartData);
-    });
   }
 
   void _selectNavigationItem(int index) {
@@ -176,8 +160,12 @@ class _HomePageState extends State<HomePage> {
       return;
     }
 
-    if (index == 0 || index == 1 || index == 4) {
+    if (index == 0 || index == 1 || index == 3 || index == 4) {
       setState(() => _selectedNavigationIndex = index);
+      if (index == 4) {
+        _loadStats();
+        _loadRecentItems();
+      }
     }
   }
 
@@ -189,12 +177,24 @@ class _HomePageState extends State<HomePage> {
         bottom: false,
         child: switch (_selectedNavigationIndex) {
           1 => const SearchPage(),
+          3 => NotificationsPage(
+              onUnreadCountChanged: (count) {
+                if (mounted && count != _unreadNotificationCount) {
+                  setState(() => _unreadNotificationCount = count);
+                }
+              },
+            ),
           4 => _buildDashboard(),
-          _ => HomeFeedPage(onPublish: _showAddItemModal),
+          _ => HomeFeedPage(
+            key: ValueKey(_feedRefresh),
+            onPublish: _showAddItemModal,
+            onProfile: _openProfile,
+          ),
         },
       ),
       bottomNavigationBar: _DashboardNavigation(
         selectedIndex: _selectedNavigationIndex,
+        unreadCount: _unreadNotificationCount,
         onSelect: _selectNavigationItem,
         onPublish: _showAddItemModal,
       ),
@@ -207,36 +207,22 @@ class _HomePageState extends State<HomePage> {
         _DashboardHeader(
           selectedPeriod: _selectedPeriod,
           onPeriodChanged: (period) {
+            if (period == _selectedPeriod) return;
             setState(() => _selectedPeriod = period);
+            _loadStats();
           },
           onLogout: _logout,
+          onProfile: _openProfile,
         ),
         Expanded(
           child: SingleChildScrollView(
             padding: const EdgeInsets.fromLTRB(18, 15, 18, 18),
             child: Column(
               children: [
-                _StatisticsCards(
-                  lostTotal: _totalLostItems(_locationData),
-                  foundTotal: _totalFoundItems(_locationData),
-                ),
-                const SizedBox(height: 14),
-                _DistributionCard(categories: _categoryData),
-                const SizedBox(height: 14),
-                _LocationsCard(locations: _locationData),
-                // INÍCIO DOS CONTROLES TEMPORÁRIOS: remover este bloco após a demonstração.
-                const SizedBox(height: 14),
-                _TemporaryChartControls(
-                  categories: _categoryData,
-                  locations: _locationData,
-                  onCategoryChanged: _changeCategoryCount,
-                  onLocationChanged: _changeLocationCount,
-                  onReset: _resetChartData,
-                ),
-                // FIM DOS CONTROLES TEMPORÁRIOS.
-                if (_db.getItems(widget.userEmail).isNotEmpty) ...[
+                _buildStatsSection(),
+                if (_recentItems.isNotEmpty) ...[
                   const SizedBox(height: 14),
-                  _RecentItemsCard(items: _db.getItems(widget.userEmail)),
+                  _RecentItemsCard(items: _recentItems),
                 ],
                 const SizedBox(height: 12),
               ],
@@ -246,17 +232,83 @@ class _HomePageState extends State<HomePage> {
       ],
     );
   }
+
+  Widget _buildStatsSection() {
+    if (_statsLoading) {
+      return const Padding(
+        padding: EdgeInsets.symmetric(vertical: 48),
+        child: Center(child: CircularProgressIndicator()),
+      );
+    }
+    final stats = _stats;
+    if (_statsError != null || stats == null) {
+      return _DashboardCard(
+        child: Column(
+          children: [
+            Text(
+              _statsError ?? 'Não foi possível carregar as estatísticas.',
+              textAlign: TextAlign.center,
+              style: const TextStyle(color: _muted, fontSize: 12),
+            ),
+            TextButton(
+              onPressed: _loadStats,
+              child: const Text('Tentar novamente'),
+            ),
+          ],
+        ),
+      );
+    }
+
+    final categories = [
+      for (var i = 0; i < stats.categorias.length; i++)
+        _CategoryData(
+          stats.categorias[i].nome,
+          stats.categorias[i].total,
+          _categoryPalette[i % _categoryPalette.length],
+        ),
+    ];
+    final locations = stats.locais
+        .take(5)
+        .map((l) => _LocationData(l.nome, l.perdidos, l.encontrados))
+        .toList();
+
+    return Column(
+      children: [
+        _StatisticsCards(
+          lostTotal: stats.perdidos,
+          foundTotal: stats.encontrados,
+        ),
+        const SizedBox(height: 14),
+        if (stats.perdidos + stats.encontrados == 0)
+          const _DashboardCard(
+            child: Center(
+              child: Text(
+                'Nenhum item publicado neste período.',
+                style: TextStyle(color: _muted, fontSize: 12),
+              ),
+            ),
+          )
+        else ...[
+          _DistributionCard(categories: categories),
+          const SizedBox(height: 14),
+          _LocationsCard(locations: locations),
+        ],
+      ],
+    );
+  }
 }
 
 class _DashboardHeader extends StatelessWidget {
   final String selectedPeriod;
   final ValueChanged<String> onPeriodChanged;
   final VoidCallback onLogout;
+  final VoidCallback onProfile;
 
   const _DashboardHeader({
     required this.selectedPeriod,
     required this.onPeriodChanged,
     required this.onLogout,
+    required this.onProfile,
   });
 
   @override
@@ -302,9 +354,14 @@ class _DashboardHeader extends StatelessWidget {
                   tooltip: 'Opções da conta',
                   icon: const Icon(Icons.more_horiz, color: _muted, size: 20),
                   onSelected: (value) {
+                    if (value == 'profile') onProfile();
                     if (value == 'logout') onLogout();
                   },
                   itemBuilder: (context) => const [
+                    PopupMenuItem(
+                      value: 'profile',
+                      child: Text('Meu perfil'),
+                    ),
                     PopupMenuItem(
                       value: 'logout',
                       child: Text('Sair da conta'),
@@ -779,197 +836,8 @@ class _LocationsCardState extends State<_LocationsCard> {
 }
 
 // TEMPORÁRIO: interface independente para ajustar dados durante demonstrações.
-class _TemporaryChartControls extends StatelessWidget {
-  final List<_CategoryData> categories;
-  final List<_LocationData> locations;
-  final void Function(int index, int change) onCategoryChanged;
-  final void Function(int index, bool isLost, int change) onLocationChanged;
-  final VoidCallback onReset;
-
-  const _TemporaryChartControls({
-    required this.categories,
-    required this.locations,
-    required this.onCategoryChanged,
-    required this.onLocationChanged,
-    required this.onReset,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    return _DashboardCard(
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              const Expanded(
-                child: Text(
-                  'CONTROLES TEMPORÁRIOS DO GRÁFICO',
-                  style: TextStyle(
-                    color: _ink,
-                    fontSize: 11,
-                    fontWeight: FontWeight.w700,
-                  ),
-                ),
-              ),
-              TextButton.icon(
-                onPressed: onReset,
-                icon: const Icon(Icons.refresh, size: 15),
-                label: const Text('Restaurar'),
-                style: TextButton.styleFrom(
-                  foregroundColor: _blue,
-                  visualDensity: VisualDensity.compact,
-                ),
-              ),
-            ],
-          ),
-          const Text(
-            'AJUSTES DE DEMONSTRAÇÃO · REMOVER DEPOIS',
-            style: TextStyle(
-              color: Color(0xFFDC2626),
-              fontSize: 9,
-              fontWeight: FontWeight.w700,
-            ),
-          ),
-          const SizedBox(height: 12),
-          const Text(
-            'Itens por categoria',
-            style: TextStyle(
-              color: _muted,
-              fontSize: 10,
-              fontWeight: FontWeight.w600,
-            ),
-          ),
-          const SizedBox(height: 4),
-          ...categories.asMap().entries.map((entry) {
-            final index = entry.key;
-            final category = entry.value;
-            return _TemporaryControlRow(
-              label: 'Categoria: ${category.name}',
-              value: category.count,
-              onDecrease: () => onCategoryChanged(index, -1),
-              onIncrease: () => onCategoryChanged(index, 1),
-            );
-          }),
-          const Divider(height: 20),
-          const Text(
-            'Itens por local',
-            style: TextStyle(
-              color: _muted,
-              fontSize: 10,
-              fontWeight: FontWeight.w600,
-            ),
-          ),
-          const SizedBox(height: 8),
-          ...locations.asMap().entries.map((entry) {
-            final index = entry.key;
-            final location = entry.value;
-            return Padding(
-              padding: const EdgeInsets.only(bottom: 10),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    'Local: ${location.name}',
-                    style: const TextStyle(
-                      color: _ink,
-                      fontSize: 10,
-                      fontWeight: FontWeight.w600,
-                    ),
-                  ),
-                  Row(
-                    children: [
-                      Expanded(
-                        child: _TemporaryControlRow(
-                          label: 'Perdidos',
-                          value: location.lost,
-                          onDecrease: () => onLocationChanged(index, true, -1),
-                          onIncrease: () => onLocationChanged(index, true, 1),
-                        ),
-                      ),
-                      Expanded(
-                        child: _TemporaryControlRow(
-                          label: 'Encontrados',
-                          value: location.found,
-                          onDecrease: () => onLocationChanged(index, false, -1),
-                          onIncrease: () => onLocationChanged(index, false, 1),
-                        ),
-                      ),
-                    ],
-                  ),
-                ],
-              ),
-            );
-          }),
-        ],
-      ),
-    );
-  }
-}
-
-class _TemporaryControlRow extends StatelessWidget {
-  final String label;
-  final int value;
-  final VoidCallback onDecrease;
-  final VoidCallback onIncrease;
-
-  const _TemporaryControlRow({
-    required this.label,
-    required this.value,
-    required this.onDecrease,
-    required this.onIncrease,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    return Row(
-      children: [
-        Expanded(
-          child: Text(
-            label,
-            style: const TextStyle(color: _ink, fontSize: 9),
-            overflow: TextOverflow.ellipsis,
-          ),
-        ),
-        IconButton(
-          onPressed: value == 0 ? null : onDecrease,
-          icon: const Icon(Icons.remove_circle_outline, size: 18),
-          color: _blue,
-          disabledColor: const Color(0xFFCBD5E1),
-          padding: EdgeInsets.zero,
-          constraints: const BoxConstraints.tightFor(width: 26, height: 30),
-          visualDensity: VisualDensity.compact,
-          tooltip: 'Diminuir $label',
-        ),
-        SizedBox(
-          width: 30,
-          child: Text(
-            '${value}x',
-            textAlign: TextAlign.center,
-            style: const TextStyle(
-              color: _ink,
-              fontSize: 10,
-              fontWeight: FontWeight.w600,
-            ),
-          ),
-        ),
-        IconButton(
-          onPressed: onIncrease,
-          icon: const Icon(Icons.add_circle_outline, size: 18),
-          color: _blue,
-          padding: EdgeInsets.zero,
-          constraints: const BoxConstraints.tightFor(width: 26, height: 30),
-          visualDensity: VisualDensity.compact,
-          tooltip: 'Aumentar $label',
-        ),
-      ],
-    );
-  }
-}
-
-// FIM DA ÁREA TEMPORÁRIA DOS CONTROLES DO GRÁFICO.
 class _RecentItemsCard extends StatelessWidget {
-  final List<String> items;
+  final List<ApiItem> items;
 
   const _RecentItemsCard({required this.items});
 
@@ -1003,7 +871,9 @@ class _RecentItemsCard extends StatelessWidget {
                       const SizedBox(width: 8),
                       Expanded(
                         child: Text(
-                          item,
+                          '${item.titulo} · ${item.local}',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
                           style: const TextStyle(color: _ink, fontSize: 11),
                         ),
                       ),
@@ -1302,11 +1172,13 @@ class _LocationsChartPainter extends CustomPainter {
 
 class _DashboardNavigation extends StatelessWidget {
   final int selectedIndex;
+  final int unreadCount;
   final ValueChanged<int> onSelect;
   final VoidCallback onPublish;
 
   const _DashboardNavigation({
     required this.selectedIndex,
+    required this.unreadCount,
     required this.onSelect,
     required this.onPublish,
   });
@@ -1365,6 +1237,8 @@ class _DashboardNavigation extends StatelessWidget {
             child: _NavigationItem(
               icon: Icons.notifications_none_outlined,
               label: 'Notificações',
+              selected: selectedIndex == 3,
+              badgeCount: unreadCount,
               onTap: () => onSelect(3),
             ),
           ),
@@ -1386,12 +1260,14 @@ class _NavigationItem extends StatelessWidget {
   final IconData icon;
   final String label;
   final bool selected;
+  final int badgeCount;
   final VoidCallback? onTap;
 
   const _NavigationItem({
     required this.icon,
     required this.label,
     this.selected = false,
+    this.badgeCount = 0,
     this.onTap,
   });
 
@@ -1403,7 +1279,34 @@ class _NavigationItem extends StatelessWidget {
       child: Column(
         mainAxisAlignment: MainAxisAlignment.center,
         children: [
-          Icon(icon, size: 21, color: color),
+          Stack(
+            clipBehavior: Clip.none,
+            children: [
+              Icon(icon, size: 21, color: color),
+              if (badgeCount > 0)
+                Positioned(
+                  right: -9,
+                  top: -6,
+                  child: Container(
+                    constraints: const BoxConstraints(minWidth: 15, minHeight: 15),
+                    padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 1),
+                    decoration: const BoxDecoration(
+                      color: Color(0xFFEF4444),
+                      shape: BoxShape.circle,
+                    ),
+                    alignment: Alignment.center,
+                    child: Text(
+                      badgeCount > 99 ? '99+' : '$badgeCount',
+                      style: const TextStyle(
+                        color: Colors.white,
+                        fontSize: 8,
+                        fontWeight: FontWeight.w800,
+                      ),
+                    ),
+                  ),
+                ),
+            ],
+          ),
           const SizedBox(height: 3),
           Text(
             label,
@@ -1413,6 +1316,342 @@ class _NavigationItem extends StatelessWidget {
               color: color,
               fontSize: 8,
               fontWeight: selected ? FontWeight.w600 : FontWeight.w400,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _AddItemSheet extends StatefulWidget {
+  const _AddItemSheet();
+
+  @override
+  State<_AddItemSheet> createState() => _AddItemSheetState();
+}
+
+class _AddItemSheetState extends State<_AddItemSheet> {
+  final ApiService _api = ApiService();
+  final ImagePicker _imagePicker = ImagePicker();
+  final List<XFile> _images = [];
+  final TextEditingController _titleController = TextEditingController();
+  final TextEditingController _descriptionController = TextEditingController();
+  String _type = 'PERDIDO';
+  String? _location;
+  String? _category;
+  bool _saving = false;
+  String? _error;
+
+  @override
+  void dispose() {
+    _titleController.dispose();
+    _descriptionController.dispose();
+    super.dispose();
+  }
+
+  InputDecoration _fieldDecoration(String label) {
+    return InputDecoration(
+      labelText: label,
+      border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+    );
+  }
+
+  Future<void> _pickImages() async {
+    if (_images.length >= 5) {
+      setState(() => _error = 'Você pode anexar no máximo 5 fotos por item.');
+      return;
+    }
+
+    try {
+      final selected = await _imagePicker.pickMultiImage(
+        imageQuality: 85,
+        maxWidth: 1920,
+        maxHeight: 1920,
+      );
+      if (!mounted || selected.isEmpty) return;
+
+      final remaining = 5 - _images.length;
+      final accepted = <XFile>[];
+      for (final image in selected) {
+        if (accepted.length >= remaining) break;
+        final name = image.name.toLowerCase();
+        final isSupported = name.endsWith('.jpg') ||
+            name.endsWith('.jpeg') || name.endsWith('.png');
+        if (!isSupported) {
+          setState(() => _error = 'Use somente imagens JPG ou PNG.');
+          continue;
+        }
+        if (await image.length() > 10 * 1024 * 1024) {
+          setState(() => _error = 'Cada foto deve ter no máximo 10 MB.');
+          continue;
+        }
+        accepted.add(image);
+      }
+
+      if (!mounted) return;
+      setState(() {
+        _images.addAll(accepted);
+        if (accepted.isNotEmpty) _error = null;
+        if (selected.length > remaining) {
+          _error = 'O limite é de 5 fotos por publicação.';
+        }
+      });
+    } catch (_) {
+      if (!mounted) return;
+      setState(() => _error = 'Não foi possível selecionar as fotos. Tente novamente.');
+    }
+  }
+
+  void _removeImage(int index) {
+    setState(() => _images.removeAt(index));
+  }
+
+  Future<void> _submit() async {
+    final title = _titleController.text.trim();
+    if (title.isEmpty || _location == null || _category == null) {
+      setState(() => _error = 'Informe o título, o local e a categoria.');
+      return;
+    }
+    setState(() {
+      _saving = true;
+      _error = null;
+    });
+    try {
+      await _api.createItem(
+        tipo: _type,
+        titulo: title,
+        descricao: _descriptionController.text.trim(),
+        local: _location!,
+        categoria: _category!,
+        imagens: _images,
+      );
+      if (!mounted) return;
+      Navigator.pop(context, true);
+    } on ApiException catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _saving = false;
+        _error = e.message;
+      });
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: EdgeInsets.only(
+        bottom: MediaQuery.of(context).viewInsets.bottom,
+        left: 20,
+        right: 20,
+        top: 24,
+      ),
+      child: SingleChildScrollView(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            const Text(
+              'Cadastrar item perdido/achado',
+              style: TextStyle(
+                color: _ink,
+                fontSize: 18,
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+            const SizedBox(height: 14),
+            SegmentedButton<String>(
+              segments: const [
+                ButtonSegment(value: 'PERDIDO', label: Text('Perdi')),
+                ButtonSegment(value: 'ENCONTRADO', label: Text('Achei')),
+              ],
+              selected: {_type},
+              onSelectionChanged: (selection) {
+                setState(() => _type = selection.first);
+              },
+            ),
+            const SizedBox(height: 12),
+            TextField(
+              controller: _titleController,
+              textCapitalization: TextCapitalization.sentences,
+              decoration: _fieldDecoration('Título (ex.: Mochila preta)'),
+            ),
+            const SizedBox(height: 12),
+            DropdownButtonFormField<String>(
+              initialValue: _location,
+              decoration: _fieldDecoration('Local'),
+              items: _locationOptions
+                  .map((name) => DropdownMenuItem(value: name, child: Text(name)))
+                  .toList(),
+              onChanged: (value) => setState(() => _location = value),
+            ),
+            const SizedBox(height: 12),
+            DropdownButtonFormField<String>(
+              initialValue: _category,
+              decoration: _fieldDecoration('Categoria'),
+              items: _categoryOptions
+                  .map((name) => DropdownMenuItem(value: name, child: Text(name)))
+                  .toList(),
+              onChanged: (value) => setState(() => _category = value),
+            ),
+            const SizedBox(height: 12),
+            TextField(
+              controller: _descriptionController,
+              maxLines: 3,
+              textCapitalization: TextCapitalization.sentences,
+              decoration: _fieldDecoration('Descrição (opcional)'),
+            ),
+            const SizedBox(height: 18),
+            Row(
+              children: [
+                const Expanded(
+                  child: Text(
+                    'Fotos do item',
+                    style: TextStyle(
+                      color: _ink,
+                      fontSize: 14,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                ),
+                Text(
+                  '${_images.length}/5',
+                  style: const TextStyle(color: _muted, fontSize: 11),
+                ),
+              ],
+            ),
+            const SizedBox(height: 4),
+            const Text(
+              'Anexe até 5 fotos em JPG ou PNG (máx. 10 MB por foto).',
+              style: TextStyle(color: _muted, fontSize: 11),
+            ),
+            const SizedBox(height: 10),
+            OutlinedButton.icon(
+              onPressed: _saving || _images.length >= 5 ? null : _pickImages,
+              icon: const Icon(Icons.add_photo_alternate_outlined),
+              label: const Text('Adicionar fotos da galeria'),
+              style: OutlinedButton.styleFrom(
+                foregroundColor: _blue,
+                side: const BorderSide(color: Color(0xFFB7CCF5)),
+                padding: const EdgeInsets.symmetric(vertical: 12),
+              ),
+            ),
+            if (_images.isNotEmpty) ...[
+              const SizedBox(height: 10),
+              SizedBox(
+                height: 94,
+                child: ListView.separated(
+                  scrollDirection: Axis.horizontal,
+                  itemCount: _images.length,
+                  separatorBuilder: (_, __) => const SizedBox(width: 9),
+                  itemBuilder: (context, index) => _SelectedItemImage(
+                    image: _images[index],
+                    onRemove: _saving ? null : () => _removeImage(index),
+                  ),
+                ),
+              ),
+            ],
+            if (_error != null) ...[
+              const SizedBox(height: 10),
+              Text(
+                _error!,
+                style: const TextStyle(color: Color(0xFFE34D59), fontSize: 12),
+              ),
+            ],
+            const SizedBox(height: 16),
+            FilledButton(
+              onPressed: _saving ? null : _submit,
+              style: FilledButton.styleFrom(
+                backgroundColor: _blue,
+                padding: const EdgeInsets.symmetric(vertical: 14),
+              ),
+              child: _saving
+                  ? const SizedBox(
+                      height: 20,
+                      width: 20,
+                      child: CircularProgressIndicator(
+                        strokeWidth: 2,
+                        color: Colors.white,
+                      ),
+                    )
+                  : const Text('Publicar item'),
+            ),
+            const SizedBox(height: 20),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+
+class _SelectedItemImage extends StatefulWidget {
+  final XFile image;
+  final VoidCallback? onRemove;
+
+  const _SelectedItemImage({required this.image, required this.onRemove});
+
+  @override
+  State<_SelectedItemImage> createState() => _SelectedItemImageState();
+}
+
+class _SelectedItemImageState extends State<_SelectedItemImage> {
+  late Future<Uint8List> _imageBytes;
+
+  @override
+  void initState() {
+    super.initState();
+    _imageBytes = widget.image.readAsBytes();
+  }
+
+  @override
+  void didUpdateWidget(covariant _SelectedItemImage oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.image.path != widget.image.path) {
+      _imageBytes = widget.image.readAsBytes();
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return SizedBox(
+      width: 94,
+      height: 94,
+      child: Stack(
+        clipBehavior: Clip.none,
+        children: [
+          ClipRRect(
+            borderRadius: BorderRadius.circular(12),
+            child: SizedBox.expand(
+              child: FutureBuilder<Uint8List>(
+                future: _imageBytes,
+                builder: (context, snapshot) {
+                  if (snapshot.hasData) {
+                    return Image.memory(snapshot.data!, fit: BoxFit.cover);
+                  }
+                  return Container(
+                    color: const Color(0xFFEAF0F8),
+                    alignment: Alignment.center,
+                    child: const Icon(Icons.image_outlined, color: _muted),
+                  );
+                },
+              ),
+            ),
+          ),
+          Positioned(
+            top: 4,
+            right: 4,
+            child: Material(
+              color: Colors.black.withValues(alpha: 0.65),
+              shape: const CircleBorder(),
+              child: InkWell(
+                customBorder: const CircleBorder(),
+                onTap: widget.onRemove,
+                child: const Padding(
+                  padding: EdgeInsets.all(4),
+                  child: Icon(Icons.close, color: Colors.white, size: 15),
+                ),
+              ),
             ),
           ),
         ],
