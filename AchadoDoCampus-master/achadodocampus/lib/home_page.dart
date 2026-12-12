@@ -10,6 +10,7 @@ import 'estruturas/arvore_cadastro.dart';
 import 'estruturas/pilha_buscas.dart';
 import 'found_item_page.dart';
 import 'home_feed_page.dart';
+import 'lost_item_page.dart';
 import 'search_page.dart';
 import 'notifications_page.dart';
 import 'profile_page.dart';
@@ -851,7 +852,9 @@ class _RecentItemsCard extends StatelessWidget {
               .take(3)
               .map(
                 (item) => InkWell(
-                  onTap: item.isFound ? () => FoundItemPage.open(context, item.id) : null,
+                  onTap: () => item.isFound
+                      ? FoundItemPage.open(context, item.id)
+                      : LostItemPage.open(context, item.id),
                   child: Padding(
                     padding: const EdgeInsets.symmetric(vertical: 5),
                     child: Row(

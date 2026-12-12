@@ -2,7 +2,7 @@
 | :--- | :--- | :--- |
 | **F1 Base** | JWT validado, conta excluída rejeitada, perfis USUARIO e EQUIPE e seed de equipe | B1 concluído |
 | **F2 Auth** | Funciona; sem e-mail de verificação nem recuperação de senha | Cortado (já estava) |
-| **F3 Perdido, feed, busca** | API com detalhe, busca por dados públicos e descrição limitada a 280 caracteres | B0 aplicado ao escopo da API |
+| **F3 Perdido, feed, busca** | Busca pública, detalhe no app, descrição de até 280 caracteres e comentários para perdidos em aberto | B0 e B4b concluídos |
 | **F4 Achado e visão pública** | Registro pela equipe e detalhe público sem foto no app, com protocolo e fotos privadas na API | B1 e B3 concluídos para novos achados |
 | **F5 Reivindicação** | Cadastro, consulta, análise e foto autorizada na API e no app | B2 e B3 concluídos |
 | **F6 Confirmação e entrega** | App integrado à confirmação, negativa e entrega da API | B3 concluído |
@@ -54,3 +54,10 @@
 - `RESET_DEMO=true` recria os registros e as fotos do seed sem reiniciar o contador de protocolos. O reset é bloqueado se houver reivindicações fora do seed vinculadas aos itens de demonstração.
 - ED-01 usa uma pilha no histórico de busca da sessão, uma árvore categoria → tipo na publicação, um HashMap na consulta do nome canônico de categoria na API e uma lista ordenada no feed.
 - Passaram os 9 testes Flutter, incluindo pilha e árvore, e os 20 testes da API com MongoDB 8.0, incluindo reinício e reset do seed. `flutter analyze --no-pub --no-fatal-infos` terminou sem erros ou avisos, com 17 apontamentos informativos.
+
+## B4b — Detalhe do perdido e comentários
+
+- `GET` e `POST /itens/{id}/comentarios` exigem autenticação. Achados retornam 403, perdidos resolvidos retornam 409 e itens inexistentes retornam 404.
+- Novos comentários ficam na coleção `comentarios`, vinculados ao item e ao autor do JWT. A leitura de um perdido em aberto inclui os comentários antigos que estavam no item. A exclusão de conta também remove os comentários vinculados ao autor e aos itens removidos.
+- O detalhe do perdido fica acessível pelo feed, pela busca e pelos itens recentes. Mostra a foto disponível, título, descrição, local, autor, status e a área de comentários para itens em aberto.
+- Passaram 23 testes da API com MongoDB 8.0 e 11 testes Flutter. A análise Flutter terminou sem erros ou avisos, com 19 apontamentos informativos.

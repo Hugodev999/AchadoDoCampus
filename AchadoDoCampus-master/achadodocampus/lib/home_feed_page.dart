@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'api_service.dart';
 import 'estruturas/lista_feed.dart';
 import 'found_item_page.dart';
+import 'lost_item_page.dart';
 
 const Color _feedBlue = Color(0xFF2563EB);
 const Color _feedInk = Color(0xFF15233B);
@@ -69,49 +70,6 @@ class _HomeFeedPageState extends State<HomeFeedPage> {
     _load();
   }
 
-  void _showInfoDialog(_FeedPost post) {
-    showDialog<void>(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: const Text('Você tem informações?'),
-        content: Text(
-          'Use o botão Publicar para compartilhar informações sobre '
-          '“${post.title}”.',
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context),
-            child: const Text('Entendi'),
-          ),
-        ],
-      ),
-    );
-  }
-
-  void _showComments(_FeedPost post) {
-    showModalBottomSheet<void>(
-      context: context,
-      builder: (context) => SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.all(24),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                'Comentários',
-                style: Theme.of(context).textTheme.titleLarge,
-              ),
-              const SizedBox(height: 12),
-              Text('Ainda não há comentários em “${post.title}”.'),
-              const SizedBox(height: 12),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-
   @override
   Widget build(BuildContext context) {
     return Column(
@@ -175,14 +133,9 @@ class _HomeFeedPageState extends State<HomeFeedPage> {
                 return _FeedPostCard(
                   post: post,
                   isSaved: isSaved,
-                  onInformation: () {
-                    if (post.isLost) {
-                      _showInfoDialog(post);
-                    } else {
-                      FoundItemPage.open(context, post.id);
-                    }
-                  },
-                  onComments: () => _showComments(post),
+                  onDetails: () => post.isLost
+                      ? LostItemPage.open(context, post.id)
+                      : FoundItemPage.open(context, post.id),
                   onSave: () {
                     setState(() {
                       if (isSaved) {
@@ -329,15 +282,13 @@ class _FeedTab extends StatelessWidget {
 class _FeedPostCard extends StatelessWidget {
   final _FeedPost post;
   final bool isSaved;
-  final VoidCallback onInformation;
-  final VoidCallback onComments;
+  final VoidCallback onDetails;
   final VoidCallback onSave;
 
   const _FeedPostCard({
     required this.post,
     required this.isSaved,
-    required this.onInformation,
-    required this.onComments,
+    required this.onDetails,
     required this.onSave,
   });
 
@@ -463,7 +414,7 @@ class _FeedPostCard extends StatelessWidget {
         SizedBox(
           height: 42,
           child: ElevatedButton(
-            onPressed: onInformation,
+            onPressed: onDetails,
             style: ElevatedButton.styleFrom(
               backgroundColor: _feedBlue,
               foregroundColor: Colors.white,
@@ -472,20 +423,15 @@ class _FeedPostCard extends StatelessWidget {
                 borderRadius: BorderRadius.circular(11),
               ),
             ),
-            child: Text(
-              post.isLost ? 'Tenho informações' : 'Ver detalhes',
-              style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700),
+            child: const Text(
+              'Ver detalhes',
+              style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700),
             ),
           ),
         ),
         const SizedBox(height: 8),
         Row(
           children: [
-            _FeedAction(
-              icon: Icons.chat_bubble_outline,
-              label: '${post.commentCount}  Comentar',
-              onTap: onComments,
-            ),
             _FeedAction(
               icon: Icons.ios_share_outlined,
               label: 'Compartilhar',
@@ -723,7 +669,6 @@ class _FeedPost {
   final String location;
   final String description;
   final List<String> images;
-  final int commentCount;
   final Color avatarColor;
   final bool isLost;
   final bool showBackpack;
@@ -738,7 +683,6 @@ class _FeedPost {
     required this.location,
     required this.description,
     required this.images,
-    required this.commentCount,
     required this.avatarColor,
     required this.isLost,
     this.showBackpack = false,
@@ -755,7 +699,6 @@ class _FeedPost {
       location: item.local,
       description: item.descricao,
       images: item.isLost ? item.imagens : const [],
-      commentCount: item.comentarios,
       avatarColor: const Color(0xFFDCEAFF),
       isLost: item.isLost,
       showBackpack: item.titulo.toLowerCase().contains('mochila'),

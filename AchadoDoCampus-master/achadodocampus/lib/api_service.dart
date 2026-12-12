@@ -76,6 +76,17 @@ class ApiItem {
 }
 
 
+class ApiComentario {
+  final String autorNome;
+  final String texto;
+  final DateTime? criadoEm;
+
+  ApiComentario.fromJson(Map<String, dynamic> json)
+      : autorNome = (json['autorNome'] as String?) ?? 'Anônimo',
+        texto = json['texto'] as String,
+        criadoEm = DateTime.tryParse(json['criadoEm'] as String? ?? '');
+}
+
 class ApiNotification {
   final String id;
   final String tipo;
@@ -546,6 +557,26 @@ class ApiService {
     final response = await _get('/itens/${Uri.encodeComponent(id)}');
     _checkResponse(response, 200, 'Não foi possível carregar o item.');
     return ApiItem.fromJson(_decode(response) as Map<String, dynamic>);
+  }
+
+  Future<List<ApiComentario>> fetchComentarios(String itemId) async {
+    final response = await _get('/itens/${Uri.encodeComponent(itemId)}/comentarios');
+    _checkResponse(response, 200, response.statusCode == 409
+        ? 'Os comentários deste item estão encerrados.'
+        : 'Não foi possível carregar os comentários.');
+    return (_decode(response) as List<dynamic>)
+        .map((json) => ApiComentario.fromJson(json as Map<String, dynamic>))
+        .toList();
+  }
+
+  Future<ApiComentario> criarComentario(String itemId, String texto) async {
+    final response = await _post('/itens/${Uri.encodeComponent(itemId)}/comentarios', {
+      'texto': texto,
+    });
+    _checkResponse(response, 201, response.statusCode == 409
+        ? 'O item foi resolvido e não aceita comentários.'
+        : 'Não foi possível enviar o comentário.');
+    return ApiComentario.fromJson(_decode(response) as Map<String, dynamic>);
   }
 
   Future<ApiStats> fetchStats({String periodo = '30d'}) async {

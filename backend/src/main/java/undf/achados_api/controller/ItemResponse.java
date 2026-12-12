@@ -5,8 +5,8 @@ import java.util.List;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
 
-import undf.achados_api.model.Comentario;
 import undf.achados_api.model.Item;
+import undf.achados_api.model.Item.ComentarioLegado;
 import undf.achados_api.model.Status;
 import undf.achados_api.model.Tipo;
 
@@ -22,7 +22,7 @@ public record ItemResponse(
         String categoria,
         Status status,
         Instant criadoEm,
-        List<Comentario> comentarios,
+        List<ComentarioLegado> comentarios,
         @JsonInclude(JsonInclude.Include.NON_NULL) List<String> imagens,
         @JsonInclude(JsonInclude.Include.NON_NULL) String protocolo) {
 
@@ -31,7 +31,12 @@ public record ItemResponse(
         return new ItemResponse(
                 item.id(), item.autorId(), item.autorNome(), item.tipo(), tituloPublico(item),
                 descricaoPublica(item), item.local(), item.categoria(), item.status(), item.criadoEm(),
-                achado ? List.of() : item.comentarios(), achado ? null : item.imagens(), item.protocolo());
+                comentariosPublicos(item), achado ? null : item.imagens(), item.protocolo());
+    }
+
+    static List<ComentarioLegado> comentariosPublicos(Item item) {
+        return item.tipo() == Tipo.PERDIDO && item.status() != Status.RESOLVIDO
+                ? item.comentarios() : List.of();
     }
 
     static String tituloPublico(Item item) {

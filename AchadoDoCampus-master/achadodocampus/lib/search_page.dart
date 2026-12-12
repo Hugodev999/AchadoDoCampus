@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'api_service.dart';
 import 'estruturas/pilha_buscas.dart';
 import 'found_item_page.dart';
+import 'lost_item_page.dart';
 
 const Color _searchBlue = Color(0xFF2563EB);
 const Color _searchInk = Color(0xFF15233B);
@@ -315,10 +316,11 @@ class _SearchPageState extends State<SearchPage> {
       ),
       itemBuilder: (context, index) {
         final item = items[index];
-        final card = _RecentItemCard(item: item);
-        return item.isLost ? card : InkWell(
-          onTap: () => FoundItemPage.open(context, item.id),
-          child: card,
+        return InkWell(
+          onTap: () => item.isLost
+              ? LostItemPage.open(context, item.id)
+              : FoundItemPage.open(context, item.id),
+          child: _RecentItemCard(item: item),
         );
       },
     );

@@ -27,6 +27,7 @@ import jakarta.validation.constraints.Size;
 import undf.achados_api.model.Item;
 import undf.achados_api.model.Perfil;
 import undf.achados_api.model.Usuario;
+import undf.achados_api.repository.ComentarioRepository;
 import undf.achados_api.repository.ItemRepository;
 import undf.achados_api.repository.NotificacaoRepository;
 import undf.achados_api.repository.UsuarioRepository;
@@ -53,6 +54,7 @@ public class UsuarioController {
     private final UsuarioRepository usuarios;
     private final ItemRepository itens;
     private final NotificacaoRepository notificacoes;
+    private final ComentarioRepository comentarios;
     private final PasswordEncoder encoder;
     private final ImagemStorageService imagens;
 
@@ -60,11 +62,13 @@ public class UsuarioController {
             UsuarioRepository usuarios,
             ItemRepository itens,
             NotificacaoRepository notificacoes,
+            ComentarioRepository comentarios,
             PasswordEncoder encoder,
             ImagemStorageService imagens) {
         this.usuarios = usuarios;
         this.itens = itens;
         this.notificacoes = notificacoes;
+        this.comentarios = comentarios;
         this.encoder = encoder;
         this.imagens = imagens;
     }
@@ -147,8 +151,12 @@ public class UsuarioController {
             }
         }
         itens.deleteAll(itensDoUsuario);
+        if (!idsItens.isEmpty()) {
+            comentarios.deleteByItemIdIn(idsItens);
+        }
         imagens.excluir(usuario.fotoPerfil());
         usuarios.deleteById(usuario.id());
+        comentarios.deleteByAutorId(usuario.id());
     }
 
     private Usuario buscarUsuario(String id) {
