@@ -25,6 +25,7 @@ import jakarta.validation.constraints.Email;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Size;
 import undf.achados_api.model.Item;
+import undf.achados_api.model.Perfil;
 import undf.achados_api.model.Usuario;
 import undf.achados_api.repository.ItemRepository;
 import undf.achados_api.repository.NotificacaoRepository;
@@ -36,7 +37,7 @@ import undf.achados_api.storage.ImagemStorageService;
 public class UsuarioController {
 
     public record PerfilResponse(
-            String id, String nome, String email, String fotoPerfil, Instant criadoEm) {}
+            String id, String nome, String email, String fotoPerfil, Instant criadoEm, Perfil perfil) {}
 
     public record AtualizarPerfilRequest(
             @NotBlank @Size(max = 100) String nome,
@@ -86,7 +87,8 @@ public class UsuarioController {
         }
 
         Usuario atualizado = new Usuario(
-                atual.id(), req.nome().trim(), email, atual.senhaHash(), atual.criadoEm(), atual.fotoPerfil());
+                atual.id(), req.nome().trim(), email, atual.senhaHash(), atual.criadoEm(), atual.fotoPerfil(),
+                atual.perfil());
         return resposta(usuarios.save(atualizado));
     }
 
@@ -102,7 +104,7 @@ public class UsuarioController {
         }
         usuarios.save(new Usuario(
                 atual.id(), atual.nome(), atual.email(), encoder.encode(req.novaSenha()),
-                atual.criadoEm(), atual.fotoPerfil()));
+                atual.criadoEm(), atual.fotoPerfil(), atual.perfil()));
     }
 
     @PostMapping(value = "/me/foto", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
@@ -115,7 +117,8 @@ public class UsuarioController {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Selecione uma imagem válida.");
         }
         Usuario atualizado = new Usuario(
-                atual.id(), atual.nome(), atual.email(), atual.senhaHash(), atual.criadoEm(), salvas.get(0));
+                atual.id(), atual.nome(), atual.email(), atual.senhaHash(), atual.criadoEm(), salvas.get(0),
+                atual.perfil());
         Usuario salvo = usuarios.save(atualizado);
         if (atual.fotoPerfil() != null && !atual.fotoPerfil().equals(salvas.get(0))) {
             imagens.excluir(atual.fotoPerfil());
@@ -161,6 +164,7 @@ public class UsuarioController {
 
     private PerfilResponse resposta(Usuario usuario) {
         return new PerfilResponse(
-                usuario.id(), usuario.nome(), usuario.email(), usuario.fotoPerfil(), usuario.criadoEm());
+                usuario.id(), usuario.nome(), usuario.email(), usuario.fotoPerfil(), usuario.criadoEm(),
+                usuario.perfil());
     }
 }

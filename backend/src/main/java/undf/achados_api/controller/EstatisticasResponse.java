@@ -6,7 +6,8 @@ public record EstatisticasResponse(
         int perdidos,
         int encontrados,
         List<Categoria> categorias,
-        List<Local> locais) {
+        List<Local> locais,
+        List<ItemResponse> itensRecentes) {
 
     public record Categoria(String nome, int total) {}
 

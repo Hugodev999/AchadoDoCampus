@@ -21,6 +21,7 @@ import jakarta.validation.Valid;
 import jakarta.validation.constraints.Email;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Size;
+import undf.achados_api.model.Perfil;
 import undf.achados_api.model.Usuario;
 import undf.achados_api.repository.UsuarioRepository;
 
@@ -55,7 +56,7 @@ public class AuthController {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "E-mail já cadastrado");
         }
         Usuario usuario = usuarios.save(new Usuario(
-                null, req.nome().trim(), email, encoder.encode(req.senha()), Instant.now(), null));
+                null, req.nome().trim(), email, encoder.encode(req.senha()), Instant.now(), null, Perfil.USUARIO));
         return new AuthResponse(gerarToken(usuario), usuario.nome());
     }
 
@@ -73,6 +74,7 @@ public class AuthController {
         JwtClaimsSet claims = JwtClaimsSet.builder()
                 .subject(usuario.id())
                 .claim("nome", usuario.nome())
+                .claim("perfil", usuario.perfil().name())
                 .issuedAt(agora)
                 .expiresAt(agora.plus(7, ChronoUnit.DAYS))
                 .build();

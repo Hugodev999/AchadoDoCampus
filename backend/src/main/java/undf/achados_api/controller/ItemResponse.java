@@ -2,14 +2,15 @@ package undf.achados_api.controller;
 
 import java.time.Instant;
 import java.util.List;
-import java.util.Objects;
+
+import com.fasterxml.jackson.annotation.JsonInclude;
 
 import undf.achados_api.model.Comentario;
 import undf.achados_api.model.Item;
 import undf.achados_api.model.Status;
 import undf.achados_api.model.Tipo;
 
-/** Resposta pública do item; fotos de itens encontrados só aparecem para o autor. */
+/** Visão pública, usada inclusive quando o solicitante faz parte da equipe. */
 public record ItemResponse(
         String id,
         String autorId,
@@ -22,14 +23,26 @@ public record ItemResponse(
         Status status,
         Instant criadoEm,
         List<Comentario> comentarios,
-        List<String> imagens) {
+        @JsonInclude(JsonInclude.Include.NON_NULL) List<String> imagens,
+        @JsonInclude(JsonInclude.Include.NON_NULL) String protocolo) {
 
-    public static ItemResponse from(Item item, String usuarioAtualId) {
-        boolean podeVerImagens = item.tipo() == Tipo.PERDIDO
-                || Objects.equals(item.autorId(), usuarioAtualId);
+    public static ItemResponse from(Item item) {
+        boolean achado = item.tipo() == Tipo.ENCONTRADO;
         return new ItemResponse(
-                item.id(), item.autorId(), item.autorNome(), item.tipo(), item.titulo(),
-                item.descricao(), item.local(), item.categoria(), item.status(), item.criadoEm(),
-                item.comentarios(), podeVerImagens ? item.imagens() : List.of());
+                item.id(), item.autorId(), item.autorNome(), item.tipo(), tituloPublico(item),
+                descricaoPublica(item), item.local(), item.categoria(), item.status(), item.criadoEm(),
+                achado ? List.of() : item.comentarios(), achado ? null : item.imagens(), item.protocolo());
+    }
+
+    static String tituloPublico(Item item) {
+        return achadoLegado(item) ? "Item encontrado" : item.titulo();
+    }
+
+    static String descricaoPublica(Item item) {
+        return achadoLegado(item) ? "" : item.descricao();
+    }
+
+    private static boolean achadoLegado(Item item) {
+        return item.tipo() == Tipo.ENCONTRADO && item.protocolo() == null;
     }
 }

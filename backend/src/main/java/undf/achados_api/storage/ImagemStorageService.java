@@ -16,6 +16,8 @@ import org.springframework.web.server.ResponseStatusException;
 @Service
 public class ImagemStorageService {
 
+    public static final String URL_PUBLICA = "/uploads/";
+    public static final String URL_PRIVADA = "/uploads-privados/";
     private static final int MAX_IMAGENS = 5;
     private static final long MAX_BYTES = 10L * 1024 * 1024;
 
@@ -23,6 +25,10 @@ public class ImagemStorageService {
     private String diretorioUploads;
 
     public List<String> salvar(List<MultipartFile> arquivos) {
+        return salvar(arquivos, false);
+    }
+
+    public List<String> salvar(List<MultipartFile> arquivos, boolean privadas) {
         if (arquivos == null || arquivos.isEmpty()) {
             return List.of();
         }
@@ -31,7 +37,8 @@ public class ImagemStorageService {
                     "Envie no máximo 5 imagens por item.");
         }
 
-        Path diretorio = Path.of(diretorioUploads).toAbsolutePath().normalize();
+        Path diretorio = diretorio(privadas);
+        String prefixo = privadas ? URL_PRIVADA : URL_PUBLICA;
         List<String> urls = new ArrayList<>();
         try {
             Files.createDirectories(diretorio);
@@ -52,7 +59,7 @@ public class ImagemStorageService {
                     throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Nome de arquivo inválido.");
                 }
                 Files.write(destino, conteudo);
-                urls.add("/uploads/" + nome);
+                urls.add(prefixo + nome);
             }
         } catch (IOException e) {
             throw new ResponseStatusException(HttpStatus.INTERNAL_SERVER_ERROR,
@@ -63,14 +70,18 @@ public class ImagemStorageService {
 
     /** Remove um arquivo previamente salvo por este serviço. */
     public void excluir(String url) {
-        if (url == null || !url.startsWith("/uploads/")) {
+        if (url == null) {
             return;
         }
-        String nome = url.substring("/uploads/".length());
+        boolean privada = url.startsWith(URL_PRIVADA);
+        if (!privada && !url.startsWith(URL_PUBLICA)) {
+            return;
+        }
+        String nome = url.substring((privada ? URL_PRIVADA : URL_PUBLICA).length());
         if (nome.isBlank() || nome.contains("/") || nome.contains("\\")) {
             return;
         }
-        Path diretorio = Path.of(diretorioUploads).toAbsolutePath().normalize();
+        Path diretorio = diretorio(privada);
         Path arquivo = diretorio.resolve(nome).normalize();
         if (!arquivo.startsWith(diretorio)) {
             return;
@@ -80,6 +91,11 @@ public class ImagemStorageService {
         } catch (IOException e) {
             // A limpeza do arquivo não deve impedir a exclusão/edição da conta.
         }
+    }
+
+    public Path diretorio(boolean privado) {
+        Path publico = Path.of(diretorioUploads).toAbsolutePath().normalize();
+        return privado ? publico.resolveSibling(publico.getFileName() + "-privados") : publico;
     }
 
     private String detectarExtensao(byte[] bytes) {

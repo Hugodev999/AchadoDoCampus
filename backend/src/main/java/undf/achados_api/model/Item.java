@@ -19,7 +19,12 @@ public record Item(
         Status status,
         Instant criadoEm,
         List<Comentario> comentarios,
-        List<String> imagens) {
+        List<String> imagens,
+        String protocolo,
+        String marca,
+        String cor,
+        String formato,
+        String sinaisParticulares) {
 
     public Item {
         comentarios = comentarios == null ? List.of() : List.copyOf(comentarios);

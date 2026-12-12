@@ -30,7 +30,7 @@ public final class ItemConsultas {
 
     /**
      * Um item combina com a busca quando TODAS as palavras digitadas aparecem
-     * no título, na descrição, no local ou na categoria. Busca vazia combina com tudo.
+     * nos textos públicos, no protocolo, no local ou na categoria. Busca vazia combina com tudo.
      */
     public static boolean combinaComBusca(Item item, String busca) {
         String termo = normalizar(busca);
@@ -38,8 +38,9 @@ public final class ItemConsultas {
             return true;
         }
         String texto = normalizar(String.join(" ",
-                nuloParaVazio(item.titulo()),
-                nuloParaVazio(item.descricao()),
+                nuloParaVazio(ItemResponse.tituloPublico(item)),
+                nuloParaVazio(ItemResponse.descricaoPublica(item)),
+                nuloParaVazio(item.protocolo()),
                 nuloParaVazio(item.local()),
                 nuloParaVazio(item.categoria())));
         for (String palavra : termo.split("\\s+")) {
@@ -87,7 +88,12 @@ public final class ItemConsultas {
                         .thenComparing(EstatisticasResponse.Local::nome))
                 .toList();
 
-        return new EstatisticasResponse(perdidos, encontrados, categorias, locais);
+        List<ItemResponse> itensRecentes = itens.stream()
+                .sorted(Comparator.comparing(Item::criadoEm).reversed())
+                .limit(5)
+                .map(ItemResponse::from)
+                .toList();
+        return new EstatisticasResponse(perdidos, encontrados, categorias, locais, itensRecentes);
     }
 
     private static String nuloParaVazio(String texto) {

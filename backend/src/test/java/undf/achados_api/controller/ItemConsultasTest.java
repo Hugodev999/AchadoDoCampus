@@ -18,7 +18,7 @@ class ItemConsultasTest {
 
     private static Item item(Tipo tipo, String titulo, String descricao, String local, String categoria) {
         return new Item(null, "u1", "Ana", tipo, titulo, descricao, local, categoria,
-                Status.ABERTO, Instant.now(), new ArrayList<>(), List.of());
+                Status.ABERTO, Instant.now(), new ArrayList<>(), List.of(), null, null, null, null, null);
     }
 
     @Test
@@ -47,6 +47,22 @@ class ItemConsultasTest {
     void buscaTrataCaracteresEspeciaisComoTexto() {
         Item chave = item(Tipo.ENCONTRADO, "Chaves", null, "RU", "Outros");
         assertFalse(ItemConsultas.combinaComBusca(chave, ".*"));
+    }
+
+    @Test
+    void buscaUsaProtocoloEOmiteTextosDeAchadosLegados() {
+        Item legado = item(Tipo.ENCONTRADO, "Chaves", "Chaveiro dourado", "RU", "Outros");
+        assertFalse(ItemConsultas.combinaComBusca(legado, "dourado"));
+        assertTrue(ItemConsultas.combinaComBusca(legado, "RU"));
+
+        Item achado = new Item(null, "u1", "Ana", Tipo.ENCONTRADO, "Chaves", "", "RU", "Outros",
+                Status.DISPONIVEL, Instant.now(), List.of(), List.of(), "AC-0001",
+                "Fabricante", "Dourado", "Redondo", "Risco");
+        assertTrue(ItemConsultas.combinaComBusca(achado, "ac-0001"));
+        assertFalse(ItemConsultas.combinaComBusca(achado, "fabricante"));
+        assertFalse(ItemConsultas.combinaComBusca(achado, "dourado"));
+        assertFalse(ItemConsultas.combinaComBusca(achado, "redondo"));
+        assertFalse(ItemConsultas.combinaComBusca(achado, "risco"));
     }
 
     @Test

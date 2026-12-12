@@ -13,4 +13,10 @@ public record Usuario(
         @Indexed(unique = true) String email,
         String senhaHash,
         Instant criadoEm,
-        String fotoPerfil) {}
+        String fotoPerfil,
+        Perfil perfil) {
+
+    public Usuario {
+        perfil = perfil == null ? Perfil.USUARIO : perfil;
+    }
+}
