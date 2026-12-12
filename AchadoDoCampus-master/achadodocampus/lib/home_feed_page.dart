@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import 'api_service.dart';
+import 'estruturas/lista_feed.dart';
 import 'found_item_page.dart';
 
 const Color _feedBlue = Color(0xFF2563EB);
@@ -23,7 +24,7 @@ class _HomeFeedPageState extends State<HomeFeedPage> {
   bool _loading = true;
   String? _error;
   int _requestId = 0;
-  List<_FeedPost> _posts = [];
+  ListaFeed<_FeedPost> _posts = ListaFeed();
   final Set<String> _savedPosts = {};
 
   @override
@@ -46,7 +47,7 @@ class _HomeFeedPageState extends State<HomeFeedPage> {
       );
       if (!mounted || requestId != _requestId) return;
       setState(() {
-        _posts = items.map(_FeedPost.fromItem).toList();
+        _posts = ListaFeed(items.map(_FeedPost.fromItem));
         _loading = false;
         _error = null;
       });

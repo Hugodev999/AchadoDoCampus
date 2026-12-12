@@ -53,21 +53,29 @@ public class ImagemStorageService {
                             "Cada imagem deve ter no máximo 10 MB.");
                 }
 
-                byte[] conteudo = arquivo.getBytes();
-                String extensao = detectarExtensao(conteudo);
-                String nome = UUID.randomUUID() + extensao;
-                Path destino = diretorio.resolve(nome).normalize();
-                if (!destino.startsWith(diretorio)) {
-                    throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Nome de arquivo inválido.");
-                }
-                Files.write(destino, conteudo);
-                urls.add(prefixo + nome);
+                urls.add(prefixo + gravar(diretorio, arquivo.getBytes()));
             }
         } catch (IOException e) {
             throw new ResponseStatusException(HttpStatus.INTERNAL_SERVER_ERROR,
                     "Não foi possível armazenar as imagens.", e);
         }
         return List.copyOf(urls);
+    }
+
+    public String salvarPrivada(byte[] conteudo) {
+        try {
+            Path diretorio = Files.createDirectories(diretorio(true));
+            return URL_PRIVADA + gravar(diretorio, conteudo);
+        } catch (IOException e) {
+            throw new ResponseStatusException(HttpStatus.INTERNAL_SERVER_ERROR,
+                    "Não foi possível armazenar a imagem privada.", e);
+        }
+    }
+
+    private String gravar(Path diretorio, byte[] conteudo) throws IOException {
+        String nome = UUID.randomUUID() + detectarExtensao(conteudo);
+        Files.write(diretorio.resolve(nome), conteudo);
+        return nome;
     }
 
     /** Remove um arquivo previamente salvo por este serviço. */

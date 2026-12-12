@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 
 import 'api_service.dart';
+import 'estruturas/pilha_buscas.dart';
 import 'found_item_page.dart';
 
 const Color _searchBlue = Color(0xFF2563EB);
@@ -12,7 +13,9 @@ const Color _searchMuted = Color(0xFF8192AE);
 enum _SearchFilter { all, lost, found }
 
 class SearchPage extends StatefulWidget {
-  const SearchPage({super.key});
+  final PilhaBuscas? historico;
+
+  const SearchPage({super.key, this.historico});
 
   @override
   State<SearchPage> createState() => _SearchPageState();
@@ -21,7 +24,7 @@ class SearchPage extends StatefulWidget {
 class _SearchPageState extends State<SearchPage> {
   final ApiService _api = ApiService();
   final TextEditingController _searchController = TextEditingController();
-  final List<String> _recentSearches = [];
+  late final PilhaBuscas _recentSearches = widget.historico ?? PilhaBuscas();
   Timer? _debounce;
   int _requestId = 0;
   List<_SearchItem> _items = [];
@@ -84,7 +87,10 @@ class _SearchPageState extends State<SearchPage> {
   void _selectRecentSearch(String query) {
     _debounce?.cancel();
     _searchController.text = query;
-    setState(() => _query = query);
+    setState(() {
+      _query = query;
+      _recentSearches.empilhar(query);
+    });
     _load();
   }
 
@@ -95,11 +101,7 @@ class _SearchPageState extends State<SearchPage> {
     _debounce?.cancel();
     setState(() {
       _query = value;
-      _recentSearches.remove(value);
-      _recentSearches.insert(0, value);
-      if (_recentSearches.length > 4) {
-        _recentSearches.removeLast();
-      }
+      _recentSearches.empilhar(value);
     });
     _load();
   }
@@ -109,7 +111,7 @@ class _SearchPageState extends State<SearchPage> {
     _searchController.clear();
     FocusScope.of(context).unfocus();
     setState(() {
-      _recentSearches.clear();
+      _recentSearches.limpar();
       _query = '';
       _filter = _SearchFilter.all;
     });
@@ -265,7 +267,7 @@ class _SearchPageState extends State<SearchPage> {
           ],
         ),
         const SizedBox(height: 4),
-        for (final query in _recentSearches)
+        for (final query in _recentSearches.doTopo)
           _RecentSearchRow(
             query: query,
             onTap: () => _selectRecentSearch(query),

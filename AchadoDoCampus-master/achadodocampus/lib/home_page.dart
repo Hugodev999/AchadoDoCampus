@@ -6,6 +6,8 @@ import 'package:image_picker/image_picker.dart';
 
 import 'api_service.dart';
 import 'auth_page.dart';
+import 'estruturas/arvore_cadastro.dart';
+import 'estruturas/pilha_buscas.dart';
 import 'found_item_page.dart';
 import 'home_feed_page.dart';
 import 'search_page.dart';
@@ -26,12 +28,6 @@ const List<String> _locationOptions = [
   'Biblioteca',
   'RU',
   'Lab',
-];
-const List<String> _categoryOptions = [
-  'Eletrônicos',
-  'Documentos',
-  'Vestuário',
-  'Outros',
 ];
 const List<Color> _categoryPalette = [
   Color(0xFF2563EB),
@@ -54,6 +50,7 @@ class HomePage extends StatefulWidget {
 
 class _HomePageState extends State<HomePage> {
   final ApiService _api = ApiService();
+  final PilhaBuscas _historicoBuscas = PilhaBuscas();
   int _selectedNavigationIndex = 0;
   int _feedRefresh = 0;
   int _unreadNotificationCount = 0;
@@ -167,7 +164,7 @@ class _HomePageState extends State<HomePage> {
       body: SafeArea(
         bottom: false,
         child: switch (_selectedNavigationIndex) {
-          1 => const SearchPage(),
+          1 => SearchPage(historico: _historicoBuscas),
           3 => NotificationsPage(
               onOpenClaims: () => _openProfile(abrirReivindicacoes: true),
               onUnreadCountChanged: (count) {
@@ -1332,6 +1329,7 @@ class _AddItemSheet extends StatefulWidget {
 
 class _AddItemSheetState extends State<_AddItemSheet> {
   final ApiService _api = ApiService();
+  final ArvoreCadastro _arvoreCadastro = const ArvoreCadastro();
   final ImagePicker _imagePicker = ImagePicker();
   final List<XFile> _images = [];
   final TextEditingController _titleController = TextEditingController();
@@ -1427,8 +1425,13 @@ class _AddItemSheetState extends State<_AddItemSheet> {
   Future<void> _submit() async {
     final title = _titleController.text.trim();
     final description = _descriptionController.text.trim();
-    if (title.isEmpty || _location == null || _category == null) {
+    final category = _category;
+    if (title.isEmpty || _location == null || category == null) {
       setState(() => _error = 'Informe o título, o local e a categoria.');
+      return;
+    }
+    if (!_arvoreCadastro.tiposPara(category, equipe: widget.equipe).contains(_type)) {
+      setState(() => _error = 'Escolha um tipo de publicação para a categoria.');
       return;
     }
     if (description.length > 280) {
@@ -1445,7 +1448,7 @@ class _AddItemSheetState extends State<_AddItemSheet> {
         titulo: title,
         descricao: description,
         local: _location!,
-        categoria: _category!,
+        categoria: category,
         imagens: _images,
         caracteristicas: _isFound
             ? {
@@ -1467,6 +1470,7 @@ class _AddItemSheetState extends State<_AddItemSheet> {
 
   @override
   Widget build(BuildContext context) {
+    final tipos = _arvoreCadastro.tiposPara(_category, equipe: widget.equipe);
     return Padding(
       padding: EdgeInsets.only(
         bottom: MediaQuery.of(context).viewInsets.bottom,
@@ -1488,11 +1492,23 @@ class _AddItemSheetState extends State<_AddItemSheet> {
               ),
             ),
             const SizedBox(height: 14),
-            if (widget.equipe) ...[
+            DropdownButtonFormField<String>(
+              initialValue: _category,
+              decoration: _fieldDecoration('Categoria'),
+              items: _arvoreCadastro.categorias
+                  .map((name) => DropdownMenuItem(value: name, child: Text(name)))
+                  .toList(),
+              onChanged: _saving ? null : (value) => setState(() => _category = value),
+            ),
+            const SizedBox(height: 12),
+            if (tipos.length > 1) ...[
               SegmentedButton<String>(
-                segments: const [
-                  ButtonSegment(value: 'PERDIDO', label: Text('Perdi')),
-                  ButtonSegment(value: 'ENCONTRADO', label: Text('Achei')),
+                segments: [
+                  for (final tipo in tipos)
+                    ButtonSegment(
+                      value: tipo,
+                      label: Text(tipo == 'ENCONTRADO' ? 'Achei' : 'Perdi'),
+                    ),
                 ],
                 selected: {_type},
                 onSelectionChanged: _saving || _pickingImages
@@ -1521,15 +1537,6 @@ class _AddItemSheetState extends State<_AddItemSheet> {
                   .map((name) => DropdownMenuItem(value: name, child: Text(name)))
                   .toList(),
               onChanged: (value) => setState(() => _location = value),
-            ),
-            const SizedBox(height: 12),
-            DropdownButtonFormField<String>(
-              initialValue: _category,
-              decoration: _fieldDecoration('Categoria'),
-              items: _categoryOptions
-                  .map((name) => DropdownMenuItem(value: name, child: Text(name)))
-                  .toList(),
-              onChanged: (value) => setState(() => _category = value),
             ),
             const SizedBox(height: 12),
             TextField(

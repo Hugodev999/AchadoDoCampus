@@ -46,3 +46,11 @@
 - Notificações de aprovação e recusa abrem o perfil com Minhas reivindicações no topo.
 - O teste HTTP de itens recentes verifica a ausência de fotos e características para os dois perfis.
 - `flutter analyze --no-pub --no-fatal-infos` terminou sem erros ou avisos, com 17 apontamentos informativos. Passaram os 6 testes Flutter e os 19 testes da API, incluindo entrega no MongoDB 8.0.
+
+## B4a — Demonstração e ED-01
+
+- Ative `SPRING_PROFILES_ACTIVE=dev` e defina `DEMO_USUARIO_SENHA` e `DEMO_EQUIPE_SENHA` para criar as contas `aluno.demo@example.test` e `equipe.demo@example.test`. As senhas são necessárias na primeira criação ou no reset.
+- O seed insere quatro categorias, cinco locais, seis perdidos, quatro achados com PNGs privados de 96 × 72 e uma reivindicação em análise. Identificadores fixos preservam os registros entre reinícios.
+- `RESET_DEMO=true` recria os registros e as fotos do seed sem reiniciar o contador de protocolos. O reset é bloqueado se houver reivindicações fora do seed vinculadas aos itens de demonstração.
+- ED-01 usa uma pilha no histórico de busca da sessão, uma árvore categoria → tipo na publicação, um HashMap na consulta do nome canônico de categoria na API e uma lista ordenada no feed.
+- Passaram os 9 testes Flutter, incluindo pilha e árvore, e os 20 testes da API com MongoDB 8.0, incluindo reinício e reset do seed. `flutter analyze --no-pub --no-fatal-infos` terminou sem erros ou avisos, com 17 apontamentos informativos.

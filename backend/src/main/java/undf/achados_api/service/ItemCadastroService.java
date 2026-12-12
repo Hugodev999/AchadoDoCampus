@@ -32,14 +32,16 @@ public class ItemCadastroService {
     private final ProtocoloRepository protocolos;
     private final ImagemStorageService imagens;
     private final NotificacaoService notificacoes;
+    private final CatalogoCategorias categorias;
 
     public ItemCadastroService(ItemRepository itens, UsuarioRepository usuarios, ProtocoloRepository protocolos,
-            ImagemStorageService imagens, NotificacaoService notificacoes) {
+            ImagemStorageService imagens, NotificacaoService notificacoes, CatalogoCategorias categorias) {
         this.itens = itens;
         this.usuarios = usuarios;
         this.protocolos = protocolos;
         this.imagens = imagens;
         this.notificacoes = notificacoes;
+        this.categorias = categorias;
     }
 
     public Item salvar(NovoItemRequest req, List<MultipartFile> arquivos, Jwt jwt) {
@@ -54,7 +56,7 @@ public class ItemCadastroService {
         String protocolo = achado ? protocolos.proximo() : null;
         List<String> urls = imagens.salvar(arquivos, achado);
         Item item = new Item(null, autor, nomeAutor, req.tipo(), req.titulo(), req.descricao(),
-                req.local(), req.categoria(), achado ? Status.DISPONIVEL : Status.ABERTO,
+                req.local(), categorias.nomeCanonico(req.categoria()), achado ? Status.DISPONIVEL : Status.ABERTO,
                 Instant.now(), List.of(), urls, protocolo, achado ? req.marca() : null,
                 achado ? req.cor() : null, achado ? req.formato() : null,
                 achado ? req.sinaisParticulares() : null);
