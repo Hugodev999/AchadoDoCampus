@@ -1,5 +1,5 @@
 import 'package:flutter/material.dart';
-import 'app_database.dart';
+import 'api_service.dart';
 import 'home_page.dart';
 
 class AuthPage extends StatefulWidget {
@@ -16,7 +16,7 @@ class _AuthPageState extends State<AuthPage> {
 
   bool _isCadastrarSelected = false; // Começa na aba Entrar para facilitar o teste
   bool _isLoading = false;
-  final AppDatabase _db = AppDatabase();
+  final ApiService _api = ApiService();
 
   static const Color _primaryColor = Color(0xFF2563EB);
 
@@ -29,58 +29,41 @@ class _AuthPageState extends State<AuthPage> {
   }
 
   Future<void> _submitAuth() async {
-    FocusScope.of(context).unfocus();
-
-    final email = _emailController.text.trim().toLowerCase();
-    final password = _passwordController.text.trim();
-    final name = _nameController.text.trim();
-
-    if (email.isEmpty || password.isEmpty) {
-      _showSnackBar('Preencha todos os campos obrigatórios.', Colors.red);
-      return;
-    }
-
-    if (_isCadastrarSelected && name.isEmpty) {
-      _showSnackBar('Por favor, informe seu nome completo.', Colors.red);
-      return;
-    }
-
-    setState(() => _isLoading = true);
-    await Future.delayed(const Duration(milliseconds: 1200));
-
-    if (!mounted) return;
-
-    if (_isCadastrarSelected) {
-      bool success = _db.registerUser(email, password, name);
-
-      setState(() => _isLoading = false);
-
-      if (!success) {
-        _showSnackBar('Este e-mail já está cadastrado.', Colors.red);
-        return;
+  FocusScope.of(context).unfocus();
+  final email = _emailController.text.trim().toLowerCase();
+  final password = _passwordController.text.trim();
+  final name = _nameController.text.trim();
+  if (email.isEmpty || password.isEmpty) {
+    _showSnackBar('Preencha todos os campos obrigatórios.', Colors.red);
+    return;
+  }
+  if (_isCadastrarSelected && name.isEmpty) {
+    _showSnackBar('Por favor, informe seu nome completo.', Colors.red);
+    return;
+  }
+  setState(() => _isLoading = true);
+    try {
+      if (_isCadastrarSelected) {
+        await _api.register(name, email, password);
+        if (!mounted) return;
+        _showSnackBar('Conta criada com sucesso! Faça login.', Colors.green);
+        setState(() {
+          _isCadastrarSelected = false;
+          _passwordController.clear();
+        });
+      } else {
+        await _api.login(email, password);
+        if (!mounted) return;
+        Navigator.pushReplacement(
+          context,
+          MaterialPageRoute(builder: (context) => HomePage(userEmail: email)),
+        );
       }
-
-      _showSnackBar('Conta criada com sucesso! Faça login.', Colors.green);
-      setState(() {
-        _isCadastrarSelected = false;
-        _passwordController.clear();
-      });
-    } else {
-      bool success = _db.loginUser(email, password);
-
-      setState(() => _isLoading = false);
-
-      if (!success) {
-        _showSnackBar('E-mail ou senha incorretos.', Colors.red);
-        return;
-      }
-
-      Navigator.pushReplacement(
-        context,
-        MaterialPageRoute(
-          builder: (context) => HomePage(userEmail: email),
-        ),
-      );
+    } on ApiException catch (e) {
+      if (!mounted) return;
+      _showSnackBar(e.message, Colors.red);
+    } finally {
+      if (mounted) setState(() => _isLoading = false);
     }
   }
 
