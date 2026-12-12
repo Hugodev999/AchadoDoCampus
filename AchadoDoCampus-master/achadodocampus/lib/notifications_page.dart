@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import 'api_service.dart';
+import 'reivindicacoes_page.dart';
 
 const Color _notificationBlue = Color(0xFF2563EB);
 const Color _notificationInk = Color(0xFF15233B);
@@ -92,6 +93,17 @@ class _NotificationsPageState extends State<NotificationsPage> {
       );
     } finally {
       if (mounted) setState(() => _markingAll = false);
+    }
+  }
+
+  Future<void> _openNotification(ApiNotification notification) async {
+    await _markAsRead(notification);
+    if (!mounted) return;
+    if (notification.tipo == 'REIVINDICACAO_APROVADA' ||
+        notification.tipo == 'REIVINDICACAO_RECUSADA') {
+      await Navigator.of(context).push<void>(
+        MaterialPageRoute(builder: (_) => const ReivindicacoesPage()),
+      );
     }
   }
 
@@ -260,7 +272,7 @@ class _NotificationsPageState extends State<NotificationsPage> {
                 final notification = notifications[index];
                 return _NotificationTile(
                   notification: notification,
-                  onTap: () => _markAsRead(notification),
+                  onTap: () => _openNotification(notification),
                 );
               },
             ),
@@ -324,6 +336,10 @@ class _NotificationTile extends StatelessWidget {
         return Icons.chat_bubble_outline_rounded;
       case 'ITEM_ATUALIZADO':
         return Icons.update_rounded;
+      case 'REIVINDICACAO_APROVADA':
+        return Icons.task_alt_rounded;
+      case 'REIVINDICACAO_RECUSADA':
+        return Icons.info_outline_rounded;
       default:
         return Icons.campaign_outlined;
     }

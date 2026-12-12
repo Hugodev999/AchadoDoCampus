@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import 'api_service.dart';
+import 'found_item_page.dart';
 
 const Color _feedBlue = Color(0xFF2563EB);
 const Color _feedInk = Color(0xFF15233B);
@@ -173,7 +174,13 @@ class _HomeFeedPageState extends State<HomeFeedPage> {
                 return _FeedPostCard(
                   post: post,
                   isSaved: isSaved,
-                  onInformation: () => _showInfoDialog(post),
+                  onInformation: () {
+                    if (post.isLost) {
+                      _showInfoDialog(post);
+                    } else {
+                      FoundItemPage.open(context, post.id);
+                    }
+                  },
                   onComments: () => _showComments(post),
                   onSave: () {
                     setState(() {
@@ -464,9 +471,9 @@ class _FeedPostCard extends StatelessWidget {
                 borderRadius: BorderRadius.circular(11),
               ),
             ),
-            child: const Text(
-              'Tenho informações',
-              style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700),
+            child: Text(
+              post.isLost ? 'Tenho informações' : 'Ver detalhes',
+              style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700),
             ),
           ),
         ),
@@ -746,7 +753,7 @@ class _FeedPost {
       title: item.titulo,
       location: item.local,
       description: item.descricao,
-      images: item.imagens,
+      images: item.isLost ? item.imagens : const [],
       commentCount: item.comentarios,
       avatarColor: const Color(0xFFDCEAFF),
       isLost: item.isLost,

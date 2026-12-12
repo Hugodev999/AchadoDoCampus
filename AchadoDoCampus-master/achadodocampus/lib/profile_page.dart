@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
 
 import 'api_service.dart';
+import 'reivindicacoes_page.dart';
 
 const Color _profileBlue = Color(0xFF2563EB);
 const Color _profileInk = Color(0xFF15233B);
@@ -405,6 +406,22 @@ class _ProfilePageState extends State<ProfilePage> {
             ],
           ),
         ),
+        const SizedBox(height: 14),
+        if (_api.isEquipe) ...[
+          _Card(
+            child: ListTile(
+              contentPadding: EdgeInsets.zero,
+              leading: const Icon(Icons.assignment_outlined),
+              title: const Text('Fila de reivindicações'),
+              trailing: const Icon(Icons.chevron_right),
+              onTap: () => Navigator.of(context).push<void>(
+                MaterialPageRoute(builder: (_) => const ReivindicacoesPage(equipe: true)),
+              ),
+            ),
+          ),
+          const SizedBox(height: 14),
+        ],
+        const _Card(child: ReivindicacoesSection()),
         const SizedBox(height: 14),
         _Card(
           title: 'Dados pessoais',

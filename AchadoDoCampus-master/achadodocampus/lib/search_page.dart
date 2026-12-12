@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 
 import 'api_service.dart';
+import 'found_item_page.dart';
 
 const Color _searchBlue = Color(0xFF2563EB);
 const Color _searchInk = Color(0xFF15233B);
@@ -310,7 +311,14 @@ class _SearchPageState extends State<SearchPage> {
         mainAxisSpacing: 10,
         childAspectRatio: 0.79,
       ),
-      itemBuilder: (context, index) => _RecentItemCard(item: items[index]),
+      itemBuilder: (context, index) {
+        final item = items[index];
+        final card = _RecentItemCard(item: item);
+        return item.isLost ? card : InkWell(
+          onTap: () => FoundItemPage.open(context, item.id),
+          child: card,
+        );
+      },
     );
   }
 }
@@ -607,6 +615,7 @@ class _SearchFilterSheetState extends State<_SearchFilterSheet> {
 }
 
 class _SearchItem {
+  final String id;
   final String title;
   final String timeAgo;
   final String location;
@@ -618,6 +627,7 @@ class _SearchItem {
   final bool isPhone;
 
   const _SearchItem({
+    required this.id,
     required this.title,
     required this.timeAgo,
     required this.location,
@@ -671,14 +681,15 @@ class _SearchItem {
     }
 
     return _SearchItem(
+      id: item.id,
       title: item.titulo,
       timeAgo: item.timeAgo,
       location: item.local,
       isLost: item.isLost,
       icon: icon,
       imageColor: color,
-      images: item.imagens,
-      imageProtected: !item.isLost && item.imagens.isEmpty,
+      images: item.isLost ? item.imagens : const [],
+      imageProtected: !item.isLost,
       isPhone: isPhone,
     );
   }

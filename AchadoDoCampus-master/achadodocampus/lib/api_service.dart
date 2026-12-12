@@ -24,6 +24,7 @@ class ApiItem {
   final String local;
   final String categoria;
   final String status;
+  final String? protocolo;
   final DateTime criadoEm;
   final int comentarios;
   final List<String> imagens;
@@ -40,6 +41,7 @@ class ApiItem {
     required this.criadoEm,
     required this.comentarios,
     required this.imagens,
+    this.protocolo,
   });
 
   bool get isLost => tipo == 'PERDIDO';
@@ -62,6 +64,7 @@ class ApiItem {
       local: (json['local'] as String?) ?? '',
       categoria: (json['categoria'] as String?) ?? '',
       status: (json['status'] as String?) ?? 'ABERTO',
+      protocolo: json['protocolo'] as String?,
       criadoEm: DateTime.parse(json['criadoEm'] as String),
       comentarios: (json['comentarios'] as List<dynamic>?)?.length ?? 0,
       imagens: (json['imagens'] as List<dynamic>?)
@@ -207,6 +210,25 @@ class ApiStats {
   }
 }
 
+class ApiReivindicacao {
+  final String id;
+  final String itemId;
+  final String descricao;
+  final String local;
+  final DateTime data;
+  final String status;
+  final String? justificativaRecusa;
+
+  ApiReivindicacao.fromJson(Map<String, dynamic> json)
+      : id = json['id'] as String,
+        itemId = json['itemId'] as String,
+        descricao = json['descricao'] as String,
+        local = json['local'] as String,
+        data = DateTime.parse(json['data'] as String),
+        status = json['status'] as String,
+        justificativaRecusa = json['justificativaRecusa'] as String?;
+}
+
 class ApiService {
   static final ApiService _instance = ApiService._internal();
   factory ApiService() => _instance;
@@ -234,6 +256,19 @@ class ApiService {
   String get userEmail => _userEmail;
   String? get profilePhotoPath => _profilePhotoPath;
   bool get isLoggedIn => _token != null;
+
+  bool get isEquipe {
+    try {
+      final payload = _token?.split('.')[1];
+      if (payload == null) return false;
+      final claims = jsonDecode(utf8.decode(base64Url.decode(base64Url.normalize(payload))));
+      return claims is Map<String, dynamic> && claims['perfil'] == 'EQUIPE';
+    } on FormatException {
+      return false;
+    } on RangeError {
+      return false;
+    }
+  }
 
   Map<String, String> get imageHeaders => {
         if (_token != null) 'Authorization': 'Bearer $_token',
@@ -306,7 +341,7 @@ class ApiService {
   }
 
   void _requireSession(http.Response response) {
-    if (response.statusCode == 401 || response.statusCode == 403) {
+    if (response.statusCode == 401) {
       _token = null;
       throw ApiException(
         'Sessão expirada. Faça login novamente.',
@@ -489,6 +524,12 @@ class ApiService {
         .toList();
   }
 
+  Future<ApiItem> fetchItem(String id) async {
+    final response = await _get('/itens/${Uri.encodeComponent(id)}');
+    _checkResponse(response, 200, 'Não foi possível carregar o item.');
+    return ApiItem.fromJson(_decode(response) as Map<String, dynamic>);
+  }
+
   Future<ApiStats> fetchStats({String periodo = '30d'}) async {
     final response = await _get('/itens/estatisticas?periodo=$periodo');
     _requireSession(response);
@@ -508,16 +549,19 @@ class ApiService {
     required String local,
     required String categoria,
     List<XFile> imagens = const [],
+    Map<String, String> caracteristicas = const {},
   }) async {
+    final fields = {
+      'tipo': tipo,
+      'titulo': titulo,
+      'descricao': descricao,
+      'local': local,
+      'categoria': categoria,
+      ...caracteristicas,
+    };
     http.Response response;
     if (imagens.isEmpty) {
-      response = await _post('/itens', {
-        'tipo': tipo,
-        'titulo': titulo,
-        'descricao': descricao,
-        'local': local,
-        'categoria': categoria,
-      });
+      response = await _post('/itens', fields);
     } else {
       final request = http.MultipartRequest(
         'POST',
@@ -526,13 +570,7 @@ class ApiService {
       if (_token != null) {
         request.headers['Authorization'] = 'Bearer $_token';
       }
-      request.fields.addAll({
-        'tipo': tipo,
-        'titulo': titulo,
-        'descricao': descricao,
-        'local': local,
-        'categoria': categoria,
-      });
+      request.fields.addAll(fields);
 
       try {
         for (final imagem in imagens) {
@@ -560,6 +598,9 @@ class ApiService {
     }
 
     _requireSession(response);
+    if (response.statusCode == 403) {
+      throw ApiException('Somente a equipe pode registrar achados.', 403);
+    }
     if (response.statusCode == 400 || response.statusCode == 413) {
       throw ApiException(
         response.statusCode == 413
@@ -575,6 +616,65 @@ class ApiService {
       );
     }
     return ApiItem.fromJson(_decode(response) as Map<String, dynamic>);
+  }
+
+  void _checkResponse(http.Response response, int expected, String fallback) {
+    _requireSession(response);
+    if (response.statusCode != expected) {
+      throw ApiException(fallback, response.statusCode);
+    }
+  }
+
+  Future<void> criarReivindicacao({
+    required String itemId,
+    required String descricao,
+    required String local,
+    required DateTime data,
+    required bool declaracao,
+  }) async {
+    final response = await _post('/reivindicacoes', {
+      'itemId': itemId,
+      'descricao': descricao,
+      'local': local,
+      'data': data.toIso8601String().split('T').first,
+      'declaracao': declaracao,
+    });
+    _checkResponse(response, 201, switch (response.statusCode) {
+      409 => 'O achado está indisponível ou o limite de pedidos foi atingido.',
+      403 => 'Este perfil não pode reivindicar itens.',
+      _ => 'Não foi possível enviar a reivindicação.',
+    });
+  }
+
+  Future<List<ApiReivindicacao>> fetchReivindicacoes({required bool equipe}) async {
+    final response = await _get(equipe ? '/reivindicacoes' : '/reivindicacoes/minhas');
+    _checkResponse(response, 200, 'Não foi possível carregar as reivindicações.');
+    return (_decode(response) as List<dynamic>)
+        .map((json) => ApiReivindicacao.fromJson(json as Map<String, dynamic>))
+        .toList();
+  }
+
+  Future<ApiReivindicacao> alterarReivindicacao(
+    String id,
+    String acao, {
+    String? justificativa,
+  }) async {
+    final response = await _post('/reivindicacoes/${Uri.encodeComponent(id)}/$acao', {
+      'justificativa': ?justificativa,
+    });
+    _checkResponse(response, 200, switch (response.statusCode) {
+      409 => 'O achado ou a reivindicação já mudou. Atualize a lista.',
+      403 => 'Este perfil não tem permissão para realizar a ação.',
+      _ => 'Não foi possível atualizar a reivindicação.',
+    });
+    return ApiReivindicacao.fromJson(_decode(response) as Map<String, dynamic>);
+  }
+
+  Future<Uint8List?> fetchFotoReivindicacao(String id) async {
+    final response = await _get('/reivindicacoes/${Uri.encodeComponent(id)}/foto');
+    if (response.statusCode == 404) return null;
+    _checkResponse(response, 200, 'Não foi possível carregar a foto do achado.');
+    return response.bodyBytes;
   }
 
   Future<List<ApiNotification>> fetchNotifications() async {

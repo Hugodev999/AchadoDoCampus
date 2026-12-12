@@ -3,11 +3,11 @@
 | **F1 Base** | JWT validado, conta excluída rejeitada, perfis USUARIO e EQUIPE e seed de equipe | B1 concluído |
 | **F2 Auth** | Funciona; sem e-mail de verificação nem recuperação de senha | Cortado (já estava) |
 | **F3 Perdido, feed, busca** | API com detalhe, busca por dados públicos e descrição limitada a 280 caracteres | B0 aplicado ao escopo da API |
-| **F4 Achado e visão pública** | Cadastro e detalhe completo exclusivos da equipe, com protocolo e fotos privadas | B1 concluído para novos achados |
-| **F5 Reivindicação** | Cadastro, consulta, análise e foto autorizada na API | B2 concluído na API |
-| **F6 Confirmação e entrega** | Confirmação, negativa com liberação do item e registro de entrega na API | Integrar fluxo do app em B3 |
-| **F7 Perfil** | Feito (editar, senha, excluir); faltam contadores, abas e cartões | Só o cartão de reivindicação (B3) |
-| **F8 Notificações** | Inclui aprovação e recusa de reivindicação | B2 concluído na API |
+| **F4 Achado e visão pública** | Registro pela equipe e detalhe público sem foto no app, com protocolo e fotos privadas na API | B1 e B3 concluídos para novos achados |
+| **F5 Reivindicação** | Cadastro, consulta, análise e foto autorizada na API e no app | B2 e B3 concluídos |
+| **F6 Confirmação e entrega** | App integrado à confirmação, negativa e entrega da API | B3 concluído |
+| **F7 Perfil** | Editar, alterar senha, excluir conta e consultar reivindicações | Cartão de reivindicação concluído no B3 |
+| **F8 Notificações** | Aprovação e recusa abrem as reivindicações no app | B2 e B3 concluídos para reivindicações |
 | **F9 Dashboard** | API inclui os cinco itens mais recentes do período na visão pública | Ajustar a taxa e os percentuais |
 | **F10 e F11** | Não iniciados | Cortados hoje |
 
@@ -28,3 +28,13 @@
 - Os testes com banco real são ativados por `REIVINDICACOES_TEST_MONGO_PORTA`, apontando para um `mongod` de teste isolado em loopback, com `--replSet achadosTeste` e diretório de dados novo.
 - `mvnw.cmd test` passou com 19 testes, incluindo concorrência e reversão de transação no MongoDB 8.0 e bloqueio HTTP da foto para outro usuário.
 - As seções 3.4, 4.5 e 5.3 da especificação continuam indisponíveis no checkout. O B2 seguiu as regras da tarefa.
+
+## B3 — App Flutter
+
+- A equipe acessa o formulário Registrar achado com características privadas e fotos. A opção Achei aparece apenas para o perfil EQUIPE do JWT.
+- O detalhe público abre pelo feed, pela busca e pelos itens recentes. Usuários enviam a reivindicação com descrição, local, data aproximada e declaração de veracidade.
+- O perfil reúne Minhas reivindicações e o acesso da equipe à fila de análise e entrega. Notificações de aprovação ou recusa abrem a lista pessoal.
+- O cartão aprovado baixa a foto pelo endpoint autenticado do B2 e envia a confirmação ou a negativa para a API.
+- Os cartões de estatísticas se ajustam à altura do conteúdo em telas estreitas, corrigindo o estouro identificado pelos testes do dashboard.
+- `flutter analyze --no-pub --no-fatal-infos` passou sem erros ou avisos, com 17 apontamentos informativos. Os seis testes de `flutter test --no-pub` passaram.
+- A seção 2.4 da especificação continua indisponível no checkout. O B3 seguiu a descrição da tarefa para T-07 e T-13.

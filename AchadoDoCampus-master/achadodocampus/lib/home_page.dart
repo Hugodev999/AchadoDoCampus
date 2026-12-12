@@ -6,6 +6,7 @@ import 'package:image_picker/image_picker.dart';
 
 import 'api_service.dart';
 import 'auth_page.dart';
+import 'found_item_page.dart';
 import 'home_feed_page.dart';
 import 'search_page.dart';
 import 'notifications_page.dart';
@@ -125,7 +126,7 @@ class _HomePageState extends State<HomePage> {
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
       ),
-      builder: (context) => const _AddItemSheet(),
+      builder: (context) => _AddItemSheet(equipe: _api.isEquipe),
     );
     if (published != true || !mounted) return;
     setState(() => _feedRefresh++);
@@ -434,35 +435,38 @@ class _StatisticsCards extends StatelessWidget {
     final recoveryRate = lostTotal == 0
         ? 0
         : (foundTotal / lostTotal * 100).round();
-    return Row(
-      children: [
-        Expanded(
-          child: _StatisticCard(
-            title: 'Itens perdidos',
-            value: '$lostTotal',
-            note: '+12% no\nperíodo',
-            noteColor: const Color(0xFFDC2626),
+    return IntrinsicHeight(
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Expanded(
+            child: _StatisticCard(
+              title: 'Itens perdidos',
+              value: '$lostTotal',
+              note: '+12% no\nperíodo',
+              noteColor: const Color(0xFFDC2626),
+            ),
           ),
-        ),
-        const SizedBox(width: 10),
-        Expanded(
-          child: _StatisticCard(
-            title: 'Itens\n encontrados',
-            value: '$foundTotal',
-            note: '+8% no\nperíodo',
-            noteColor: const Color(0xFF059669),
+          const SizedBox(width: 10),
+          Expanded(
+            child: _StatisticCard(
+              title: 'Itens\n encontrados',
+              value: '$foundTotal',
+              note: '+8% no\nperíodo',
+              noteColor: const Color(0xFF059669),
+            ),
           ),
-        ),
-        const SizedBox(width: 10),
-        Expanded(
-          child: _StatisticCard(
-            title: 'Taxa de\nrecuperação',
-            value: '$recoveryRate%',
-            note: 'de itens\nencerrados',
-            highlighted: true,
+          const SizedBox(width: 10),
+          Expanded(
+            child: _StatisticCard(
+              title: 'Taxa de\nrecuperação',
+              value: '$recoveryRate%',
+              note: 'de itens\nencerrados',
+              highlighted: true,
+            ),
           ),
-        ),
-      ],
+        ],
+      ),
     );
   }
 }
@@ -486,7 +490,7 @@ class _StatisticCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final foreground = highlighted ? Colors.white : _ink;
     return Container(
-      height: 121,
+      constraints: const BoxConstraints(minHeight: 121),
       padding: const EdgeInsets.fromLTRB(12, 12, 9, 10),
       decoration: BoxDecoration(
         color: highlighted ? _blue : Colors.white,
@@ -859,25 +863,28 @@ class _RecentItemsCard extends StatelessWidget {
           ...items
               .take(3)
               .map(
-                (item) => Padding(
-                  padding: const EdgeInsets.symmetric(vertical: 5),
-                  child: Row(
-                    children: [
-                      const Icon(
-                        Icons.inventory_2_outlined,
-                        color: _blue,
-                        size: 17,
-                      ),
-                      const SizedBox(width: 8),
-                      Expanded(
-                        child: Text(
-                          '${item.titulo} · ${item.local}',
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(color: _ink, fontSize: 11),
+                (item) => InkWell(
+                  onTap: item.isLost ? null : () => FoundItemPage.open(context, item.id),
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 5),
+                    child: Row(
+                      children: [
+                        const Icon(
+                          Icons.inventory_2_outlined,
+                          color: _blue,
+                          size: 17,
                         ),
-                      ),
-                    ],
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: Text(
+                            '${item.titulo} · ${item.local}',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(color: _ink, fontSize: 11),
+                          ),
+                        ),
+                      ],
+                    ),
                   ),
                 ),
               ),
@@ -1325,7 +1332,9 @@ class _NavigationItem extends StatelessWidget {
 }
 
 class _AddItemSheet extends StatefulWidget {
-  const _AddItemSheet();
+  final bool equipe;
+
+  const _AddItemSheet({required this.equipe});
 
   @override
   State<_AddItemSheet> createState() => _AddItemSheetState();
@@ -1337,16 +1346,30 @@ class _AddItemSheetState extends State<_AddItemSheet> {
   final List<XFile> _images = [];
   final TextEditingController _titleController = TextEditingController();
   final TextEditingController _descriptionController = TextEditingController();
-  String _type = 'PERDIDO';
+  static const _privateLabels = {
+    'marca': 'Marca',
+    'cor': 'Cor',
+    'formato': 'Formato',
+    'sinaisParticulares': 'Sinais particulares',
+  };
+  final _privateFields = {
+    for (final name in _privateLabels.keys) name: TextEditingController(),
+  };
+  late String _type = widget.equipe ? 'ENCONTRADO' : 'PERDIDO';
+  bool get _isFound => _type == 'ENCONTRADO';
   String? _location;
   String? _category;
   bool _saving = false;
+  bool _pickingImages = false;
   String? _error;
 
   @override
   void dispose() {
     _titleController.dispose();
     _descriptionController.dispose();
+    for (final controller in _privateFields.values) {
+      controller.dispose();
+    }
     super.dispose();
   }
 
@@ -1363,6 +1386,7 @@ class _AddItemSheetState extends State<_AddItemSheet> {
       return;
     }
 
+    setState(() => _pickingImages = true);
     try {
       final selected = await _imagePicker.pickMultiImage(
         imageQuality: 85,
@@ -1373,17 +1397,18 @@ class _AddItemSheetState extends State<_AddItemSheet> {
 
       final remaining = 5 - _images.length;
       final accepted = <XFile>[];
+      String? error;
       for (final image in selected) {
         if (accepted.length >= remaining) break;
         final name = image.name.toLowerCase();
         final isSupported = name.endsWith('.jpg') ||
             name.endsWith('.jpeg') || name.endsWith('.png');
         if (!isSupported) {
-          setState(() => _error = 'Use somente imagens JPG ou PNG.');
+          error = 'Use somente imagens JPG ou PNG.';
           continue;
         }
         if (await image.length() > 10 * 1024 * 1024) {
-          setState(() => _error = 'Cada foto deve ter no máximo 10 MB.');
+          error = 'Cada foto deve ter no máximo 10 MB.';
           continue;
         }
         accepted.add(image);
@@ -1392,7 +1417,7 @@ class _AddItemSheetState extends State<_AddItemSheet> {
       if (!mounted) return;
       setState(() {
         _images.addAll(accepted);
-        if (accepted.isNotEmpty) _error = null;
+        _error = error;
         if (selected.length > remaining) {
           _error = 'O limite é de 5 fotos por publicação.';
         }
@@ -1400,6 +1425,8 @@ class _AddItemSheetState extends State<_AddItemSheet> {
     } catch (_) {
       if (!mounted) return;
       setState(() => _error = 'Não foi possível selecionar as fotos. Tente novamente.');
+    } finally {
+      if (mounted) setState(() => _pickingImages = false);
     }
   }
 
@@ -1409,8 +1436,13 @@ class _AddItemSheetState extends State<_AddItemSheet> {
 
   Future<void> _submit() async {
     final title = _titleController.text.trim();
+    final description = _descriptionController.text.trim();
     if (title.isEmpty || _location == null || _category == null) {
       setState(() => _error = 'Informe o título, o local e a categoria.');
+      return;
+    }
+    if (description.length > 280) {
+      setState(() => _error = 'A descrição deve ter até 280 caracteres.');
       return;
     }
     setState(() {
@@ -1421,10 +1453,16 @@ class _AddItemSheetState extends State<_AddItemSheet> {
       await _api.createItem(
         tipo: _type,
         titulo: title,
-        descricao: _descriptionController.text.trim(),
+        descricao: description,
         local: _location!,
         categoria: _category!,
         imagens: _images,
+        caracteristicas: _isFound
+            ? {
+                for (final field in _privateFields.entries)
+                  if (field.value.text.trim().isNotEmpty) field.key: field.value.text.trim(),
+              }
+            : const {},
       );
       if (!mounted) return;
       Navigator.pop(context, true);
@@ -1451,30 +1489,39 @@ class _AddItemSheetState extends State<_AddItemSheet> {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            const Text(
-              'Cadastrar item perdido/achado',
-              style: TextStyle(
+            Text(
+              _isFound ? 'Registrar achado' : 'Cadastrar item perdido',
+              style: const TextStyle(
                 color: _ink,
                 fontSize: 18,
                 fontWeight: FontWeight.w700,
               ),
             ),
             const SizedBox(height: 14),
-            SegmentedButton<String>(
-              segments: const [
-                ButtonSegment(value: 'PERDIDO', label: Text('Perdi')),
-                ButtonSegment(value: 'ENCONTRADO', label: Text('Achei')),
-              ],
-              selected: {_type},
-              onSelectionChanged: (selection) {
-                setState(() => _type = selection.first);
-              },
-            ),
-            const SizedBox(height: 12),
+            if (widget.equipe) ...[
+              SegmentedButton<String>(
+                segments: const [
+                  ButtonSegment(value: 'PERDIDO', label: Text('Perdi')),
+                  ButtonSegment(value: 'ENCONTRADO', label: Text('Achei')),
+                ],
+                selected: {_type},
+                onSelectionChanged: _saving || _pickingImages
+                    ? null
+                    : (selection) {
+                        if (selection.first == _type) return;
+                        setState(() {
+                          _type = selection.first;
+                          _images.clear();
+                          _error = null;
+                        });
+                      },
+              ),
+              const SizedBox(height: 12),
+            ],
             TextField(
               controller: _titleController,
               textCapitalization: TextCapitalization.sentences,
-              decoration: _fieldDecoration('Título (ex.: Mochila preta)'),
+              decoration: _fieldDecoration(_isFound ? 'Título público (ex.: Mochila)' : 'Título (ex.: Mochila preta)'),
             ),
             const SizedBox(height: 12),
             DropdownButtonFormField<String>(
@@ -1498,16 +1545,28 @@ class _AddItemSheetState extends State<_AddItemSheet> {
             TextField(
               controller: _descriptionController,
               maxLines: 3,
+              maxLength: 280,
               textCapitalization: TextCapitalization.sentences,
-              decoration: _fieldDecoration('Descrição (opcional)'),
+              decoration: _fieldDecoration(_isFound ? 'Descrição pública genérica (opcional)' : 'Descrição (opcional)'),
             ),
+            if (_isFound) ...[
+              const SizedBox(height: 12),
+              const Text('Características privadas', style: TextStyle(fontWeight: FontWeight.w700)),
+              for (final field in _privateLabels.entries) ...[
+                const SizedBox(height: 10),
+                TextField(
+                  controller: _privateFields[field.key],
+                  decoration: _fieldDecoration(field.value),
+                ),
+              ],
+            ],
             const SizedBox(height: 18),
             Row(
               children: [
-                const Expanded(
+                Expanded(
                   child: Text(
-                    'Fotos do item',
-                    style: TextStyle(
+                    _isFound ? 'Fotos privadas do achado' : 'Fotos do item',
+                    style: const TextStyle(
                       color: _ink,
                       fontSize: 14,
                       fontWeight: FontWeight.w700,
@@ -1527,7 +1586,7 @@ class _AddItemSheetState extends State<_AddItemSheet> {
             ),
             const SizedBox(height: 10),
             OutlinedButton.icon(
-              onPressed: _saving || _images.length >= 5 ? null : _pickImages,
+              onPressed: _saving || _pickingImages || _images.length >= 5 ? null : _pickImages,
               icon: const Icon(Icons.add_photo_alternate_outlined),
               label: const Text('Adicionar fotos da galeria'),
               style: OutlinedButton.styleFrom(
@@ -1560,7 +1619,7 @@ class _AddItemSheetState extends State<_AddItemSheet> {
             ],
             const SizedBox(height: 16),
             FilledButton(
-              onPressed: _saving ? null : _submit,
+              onPressed: _saving || _pickingImages ? null : _submit,
               style: FilledButton.styleFrom(
                 backgroundColor: _blue,
                 padding: const EdgeInsets.symmetric(vertical: 14),
@@ -1574,7 +1633,7 @@ class _AddItemSheetState extends State<_AddItemSheet> {
                         color: Colors.white,
                       ),
                     )
-                  : const Text('Publicar item'),
+                  : Text(_isFound ? 'Registrar achado' : 'Publicar item'),
             ),
             const SizedBox(height: 20),
           ],
