@@ -61,6 +61,27 @@ public class ImagemStorageService {
         return List.copyOf(urls);
     }
 
+    /** Remove um arquivo previamente salvo por este serviço. */
+    public void excluir(String url) {
+        if (url == null || !url.startsWith("/uploads/")) {
+            return;
+        }
+        String nome = url.substring("/uploads/".length());
+        if (nome.isBlank() || nome.contains("/") || nome.contains("\\")) {
+            return;
+        }
+        Path diretorio = Path.of(diretorioUploads).toAbsolutePath().normalize();
+        Path arquivo = diretorio.resolve(nome).normalize();
+        if (!arquivo.startsWith(diretorio)) {
+            return;
+        }
+        try {
+            Files.deleteIfExists(arquivo);
+        } catch (IOException e) {
+            // A limpeza do arquivo não deve impedir a exclusão/edição da conta.
+        }
+    }
+
     private String detectarExtensao(byte[] bytes) {
         // JPEG: FF D8 FF
         if (bytes.length >= 3 && (bytes[0] & 0xFF) == 0xFF

@@ -15,4 +15,6 @@ public interface ItemRepository extends MongoRepository<Item, String> {
     List<Item> findByTipoOrderByCriadoEmDesc(Tipo tipo);
 
     List<Item> findByCriadoEmGreaterThanEqual(Instant desde);
+
+    List<Item> findByAutorId(String autorId);
 }

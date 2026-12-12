@@ -55,7 +55,7 @@ public class AuthController {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "E-mail já cadastrado");
         }
         Usuario usuario = usuarios.save(new Usuario(
-                null, req.nome().trim(), email, encoder.encode(req.senha()), Instant.now()));
+                null, req.nome().trim(), email, encoder.encode(req.senha()), Instant.now(), null));
         return new AuthResponse(gerarToken(usuario), usuario.nome());
     }
 

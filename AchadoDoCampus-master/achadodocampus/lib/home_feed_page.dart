@@ -8,8 +8,9 @@ const Color _feedMuted = Color(0xFF8192AE);
 
 class HomeFeedPage extends StatefulWidget {
   final VoidCallback onPublish;
+  final VoidCallback onProfile;
 
-  const HomeFeedPage({super.key, required this.onPublish});
+  const HomeFeedPage({super.key, required this.onPublish, required this.onProfile});
 
   @override
   State<HomeFeedPage> createState() => _HomeFeedPageState();
@@ -189,22 +190,37 @@ class _HomeFeedPageState extends State<HomeFeedPage> {
     );
   }
 
+  String _initials(String name) {
+    final parts = name.trim().split(RegExp(r'\s+')).where((part) => part.isNotEmpty).toList();
+    if (parts.isEmpty) return 'U';
+    if (parts.length == 1) return parts.first.substring(0, 1).toUpperCase();
+    return '${parts.first.substring(0, 1)}${parts.last.substring(0, 1)}'.toUpperCase();
+  }
+
   Widget _buildHeader() {
     return Container(
       color: Colors.white,
       padding: const EdgeInsets.fromLTRB(16, 10, 16, 12),
       child: Row(
         children: [
-          const CircleAvatar(
-            radius: 17,
-            backgroundColor: _feedBlue,
-            child: Text(
-              'MC',
-              style: TextStyle(
-                color: Colors.white,
-                fontSize: 11,
-                fontWeight: FontWeight.w700,
-              ),
+          InkWell(
+            onTap: widget.onProfile,
+            borderRadius: BorderRadius.circular(30),
+            child: CircleAvatar(
+              radius: 18,
+              backgroundColor: const Color(0xFFE8F0FF),
+              backgroundImage: _api.profilePhotoPath == null
+                  ? null
+                  : NetworkImage(
+                      _api.imageUrl(_api.profilePhotoPath!),
+                      headers: _api.imageHeaders,
+                    ),
+              child: _api.profilePhotoPath == null
+                  ? Text(
+                      _initials(_api.userName),
+                      style: const TextStyle(color: _feedBlue, fontSize: 11, fontWeight: FontWeight.w800),
+                    )
+                  : null,
             ),
           ),
           const SizedBox(width: 10),

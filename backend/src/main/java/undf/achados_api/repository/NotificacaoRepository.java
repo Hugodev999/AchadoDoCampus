@@ -16,4 +16,8 @@ public interface NotificacaoRepository extends MongoRepository<Notificacao, Stri
     long countByUsuarioIdAndLidaFalse(String usuarioId);
 
     Optional<Notificacao> findByIdAndUsuarioId(String id, String usuarioId);
+
+    void deleteByUsuarioId(String usuarioId);
+
+    void deleteByItemIdIn(List<String> itemIds);
 }

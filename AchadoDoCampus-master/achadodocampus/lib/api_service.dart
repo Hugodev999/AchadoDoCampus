@@ -118,6 +118,34 @@ class ApiNotification {
   }
 }
 
+class ApiUser {
+  final String id;
+  final String nome;
+  final String email;
+  final String? fotoPerfil;
+  final DateTime? criadoEm;
+
+  const ApiUser({
+    required this.id,
+    required this.nome,
+    required this.email,
+    required this.fotoPerfil,
+    required this.criadoEm,
+  });
+
+  factory ApiUser.fromJson(Map<String, dynamic> json) {
+    return ApiUser(
+      id: json['id'] as String,
+      nome: (json['nome'] as String?) ?? 'Usuário',
+      email: (json['email'] as String?) ?? '',
+      fotoPerfil: json['fotoPerfil'] as String?,
+      criadoEm: json['criadoEm'] == null
+          ? null
+          : DateTime.tryParse(json['criadoEm'] as String),
+    );
+  }
+}
+
 class ApiCategoryStat {
   final String nome;
   final int total;
@@ -199,8 +227,12 @@ class ApiService {
 
   String? _token;
   String _userName = 'Usuário';
+  String _userEmail = '';
+  String? _profilePhotoPath;
 
   String get userName => _userName;
+  String get userEmail => _userEmail;
+  String? get profilePhotoPath => _profilePhotoPath;
   bool get isLoggedIn => _token != null;
 
   Map<String, String> get imageHeaders => {
@@ -242,6 +274,35 @@ class ApiService {
 
   Future<http.Response> _patch(String path) {
     return _send(() => _client.patch(Uri.parse('$baseUrl$path'), headers: _headers));
+  }
+
+  Future<http.Response> _patchJson(String path, Map<String, dynamic> body) {
+    return _send(() => _client.patch(
+          Uri.parse('$baseUrl$path'),
+          headers: _headers,
+          body: jsonEncode(body),
+        ));
+  }
+
+  Future<http.Response> _deleteJson(String path, Map<String, dynamic> body) {
+    return _send(() => _client.delete(
+          Uri.parse('$baseUrl$path'),
+          headers: _headers,
+          body: jsonEncode(body),
+        ));
+  }
+
+  String _serverMessage(http.Response response, String fallback) {
+    try {
+      final decoded = _decode(response);
+      if (decoded is Map<String, dynamic>) {
+        final message = decoded['detail'] ?? decoded['message'] ?? decoded['error'];
+        if (message is String && message.trim().isNotEmpty) return message;
+      }
+    } catch (_) {
+      // Mantém a mensagem amigável quando o servidor não retorna JSON.
+    }
+    return fallback;
   }
 
   void _requireSession(http.Response response) {
@@ -298,11 +359,111 @@ class ApiService {
     final data = _decode(response) as Map<String, dynamic>;
     _token = data['token'] as String;
     _userName = data['nome'] as String;
+    _userEmail = email;
+    _profilePhotoPath = null;
   }
 
   void logout() {
     _token = null;
     _userName = 'Usuário';
+    _userEmail = '';
+    _profilePhotoPath = null;
+  }
+
+  Future<ApiUser> fetchMyProfile() async {
+    final response = await _get('/usuarios/me');
+    _requireSession(response);
+    if (response.statusCode != 200) {
+      throw ApiException(_serverMessage(response, 'Não foi possível carregar seu perfil.'));
+    }
+    final user = ApiUser.fromJson(_decode(response) as Map<String, dynamic>);
+    _userName = user.nome;
+    _userEmail = user.email;
+    _profilePhotoPath = user.fotoPerfil;
+    return user;
+  }
+
+  Future<ApiUser> updateMyProfile({
+    required String nome,
+    required String email,
+    required String senhaAtual,
+  }) async {
+    final response = await _patchJson('/usuarios/me', {
+      'nome': nome.trim(),
+      'email': email.trim().toLowerCase(),
+      'senhaAtual': senhaAtual,
+    });
+    _requireSession(response);
+    if (response.statusCode == 409) {
+      throw ApiException('Este e-mail já está sendo utilizado por outra conta.', 409);
+    }
+    if (response.statusCode != 200) {
+      throw ApiException(_serverMessage(response, 'Não foi possível atualizar os dados da conta.'));
+    }
+    final user = ApiUser.fromJson(_decode(response) as Map<String, dynamic>);
+    _userName = user.nome;
+    _userEmail = user.email;
+    _profilePhotoPath = user.fotoPerfil;
+    return user;
+  }
+
+  Future<void> changePassword({
+    required String senhaAtual,
+    required String novaSenha,
+  }) async {
+    final response = await _patchJson('/usuarios/me/senha', {
+      'senhaAtual': senhaAtual,
+      'novaSenha': novaSenha,
+    });
+    _requireSession(response);
+    if (response.statusCode != 200) {
+      throw ApiException(_serverMessage(response, 'Não foi possível alterar a senha.'));
+    }
+  }
+
+  Future<ApiUser> uploadProfilePhoto(XFile foto) async {
+    final request = http.MultipartRequest(
+      'POST',
+      Uri.parse('$baseUrl/usuarios/me/foto'),
+    );
+    if (_token != null) request.headers['Authorization'] = 'Bearer $_token';
+    try {
+      final bytes = await foto.readAsBytes();
+      final extension = foto.name.toLowerCase().split('.').last;
+      final subtype = extension == 'png' ? 'png' : 'jpeg';
+      request.files.add(http.MultipartFile.fromBytes(
+        'foto',
+        bytes,
+        filename: foto.name,
+        contentType: MediaType('image', subtype),
+      ));
+      final streamed = await _client.send(request).timeout(const Duration(seconds: 90));
+      final response = await http.Response.fromStream(streamed);
+      _requireSession(response);
+      if (response.statusCode != 200) {
+        throw ApiException(_serverMessage(response, 'Não foi possível atualizar a foto.'));
+      }
+      final user = ApiUser.fromJson(_decode(response) as Map<String, dynamic>);
+      _profilePhotoPath = user.fotoPerfil;
+      _userName = user.nome;
+      _userEmail = user.email;
+      return user;
+    } on ApiException {
+      rethrow;
+    } on Exception {
+      throw ApiException('Não foi possível enviar a foto. Verifique sua conexão.');
+    }
+  }
+
+  Future<void> deleteMyAccount(String senhaAtual) async {
+    final response = await _deleteJson('/usuarios/me', {'senhaAtual': senhaAtual});
+    if (response.statusCode == 401 || response.statusCode == 403) {
+      _requireSession(response);
+    }
+    if (response.statusCode != 204) {
+      throw ApiException(_serverMessage(response, 'Não foi possível excluir a conta.'));
+    }
+    logout();
   }
 
   Future<List<ApiItem>> fetchItems({String? tipo, String? busca}) async {

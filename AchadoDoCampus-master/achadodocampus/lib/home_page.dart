@@ -9,6 +9,7 @@ import 'auth_page.dart';
 import 'home_feed_page.dart';
 import 'search_page.dart';
 import 'notifications_page.dart';
+import 'profile_page.dart';
 
 const Color _blue = Color(0xFF2563EB);
 const Color _ink = Color(0xFF15233B);
@@ -132,11 +133,24 @@ class _HomePageState extends State<HomePage> {
     _loadStats();
   }
 
+  Future<void> _openProfile() async {
+    final deleted = await Navigator.push<bool>(
+      context,
+      MaterialPageRoute<bool>(builder: (_) => ProfilePage(onLogout: _logout)),
+    );
+    if (!mounted) return;
+    if (deleted == true) {
+      _logout();
+    } else {
+      setState(() {});
+    }
+  }
+
   void _logout() {
     _api.logout();
-    Navigator.pushReplacement(
-      context,
+    Navigator.of(context).pushAndRemoveUntil(
       MaterialPageRoute<void>(builder: (context) => const AuthPage()),
+      (route) => false,
     );
   }
 
@@ -174,6 +188,7 @@ class _HomePageState extends State<HomePage> {
           _ => HomeFeedPage(
             key: ValueKey(_feedRefresh),
             onPublish: _showAddItemModal,
+            onProfile: _openProfile,
           ),
         },
       ),
@@ -197,6 +212,7 @@ class _HomePageState extends State<HomePage> {
             _loadStats();
           },
           onLogout: _logout,
+          onProfile: _openProfile,
         ),
         Expanded(
           child: SingleChildScrollView(
@@ -286,11 +302,13 @@ class _DashboardHeader extends StatelessWidget {
   final String selectedPeriod;
   final ValueChanged<String> onPeriodChanged;
   final VoidCallback onLogout;
+  final VoidCallback onProfile;
 
   const _DashboardHeader({
     required this.selectedPeriod,
     required this.onPeriodChanged,
     required this.onLogout,
+    required this.onProfile,
   });
 
   @override
@@ -336,9 +354,14 @@ class _DashboardHeader extends StatelessWidget {
                   tooltip: 'Opções da conta',
                   icon: const Icon(Icons.more_horiz, color: _muted, size: 20),
                   onSelected: (value) {
+                    if (value == 'profile') onProfile();
                     if (value == 'logout') onLogout();
                   },
                   itemBuilder: (context) => const [
+                    PopupMenuItem(
+                      value: 'profile',
+                      child: Text('Meu perfil'),
+                    ),
                     PopupMenuItem(
                       value: 'logout',
                       child: Text('Sair da conta'),

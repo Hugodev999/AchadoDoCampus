@@ -28,18 +28,20 @@ Projeto acadêmico desenvolvido em grupo na UnDF.
 
 - **Cadastro e login** com senha criptografada (BCrypt) e autenticação por token JWT
 - **Feed** com abas *Perdidos* e *Encontrados*, do mais recente para o mais antigo
-- **Publicar item** (tipo, título, descrição, local e categoria)
+- **Publicar item** (tipo, título, descrição, local, categoria e até 5 fotos JPG/PNG de 10 MB cada, com pré-visualização e remoção)
 - **Busca** por texto (ignora acentos e maiúsculas) com filtro Perdidos/Encontrados
 - **Dashboard** com total de perdidos, encontrados, taxa de recuperação, distribuição por categoria e locais do campus, filtrável por **7, 30 ou 90 dias**
+- **Notificações** por usuário para novos itens publicados, com contador de não lidas, filtro e ações para marcar uma ou todas como lidas
+- **Fotos dos itens** com upload autenticado, até 5 imagens JPG/PNG por publicação (10 MB por foto)
+- **Perfil da conta** com foto de perfil, edição de nome/e-mail, troca de senha e exclusão autenticada da conta
 
 ### 🚧 Próximos passos
 
-- [ ] Foto do item (JPG/PNG até 10 MB)
-- [ ] Comentários e respostas
+- [ ] Comentários e respostas (a geração de notificações de comentários depende da implementação dessa funcionalidade)
 - [ ] Marcar como resolvido com confirmação do achador e do dono
 - [ ] "Reclamar" item, com validação por um detalhe oculto
 - [ ] Cadastro restrito ao e-mail institucional, com verificação por link
-- [ ] Perfil do usuário, posts salvos e compartilhamento
+- [ ] Posts salvos e compartilhamento
 - [ ] Alertas e notificações de possível *match*
 - [ ] Painel de administração e denúncias
 - [ ] Termos de uso e LGPD
@@ -52,7 +54,9 @@ Projeto acadêmico desenvolvido em grupo na UnDF.
 | **Início** | Feed de itens perdidos e encontrados |
 | **Cadastrar item** | Publicar um item perdido ou encontrado |
 | **Buscar** | Pesquisar por texto, filtrar e ver itens recentes |
+| **Notificações** | Ver novidades, filtrar não lidas e marcar como lidas |
 | **Dashboard** | Indicadores do campus por período |
+| **Meu perfil** | Alterar foto, nome, e-mail e senha; sair ou excluir a conta |
 
 <!-- Dica: coloque prints do app em docs/screenshots/ e exiba aqui, por exemplo:
 <p align="center">
@@ -66,7 +70,7 @@ Projeto acadêmico desenvolvido em grupo na UnDF.
 
 | Camada | Tecnologia |
 | --- | --- |
-| App | Flutter / Dart, pacote `http` |
+| App | Flutter / Dart, pacotes `http` e `image_picker` |
 | API | Java 21, Spring Boot 4.2, Spring Security (JWT/HS256), Bean Validation |
 | Banco de dados | MongoDB (Atlas) |
 | Build | Maven Wrapper (`mvnw`) |
@@ -91,8 +95,9 @@ AchadoDoCampus/
 │   └── src/
 │       ├── main/java/undf/achados_api/
 │       │   ├── config/                   # Segurança, JWT e CORS
-│       │   ├── controller/               # Rotas /auth e /itens
-│       │   ├── model/                    # Item, Usuario, Comentario, Tipo, Status
+│       │   ├── controller/               # Rotas /auth, /itens, /notificacoes e /usuarios
+│       │   ├── model/                    # Item, Usuario, Notificacao e enums
+│       │   ├── notification/             # Geração de notificações de novos itens
 │       │   └── repository/               # Acesso ao MongoDB
 │       ├── main/resources/application.properties
 │       └── test/                         # Testes automatizados
@@ -100,6 +105,8 @@ AchadoDoCampus/
     ├── lib/
     │   ├── main.dart
     │   ├── api_service.dart              # Comunicação com a API
+    │   ├── notifications_page.dart       # Central de notificações
+    │   ├── profile_page.dart             # Perfil e configurações da conta
     │   ├── auth_page.dart                # Login e cadastro
     │   ├── home_page.dart                # Navegação, dashboard e publicar item
     │   ├── home_feed_page.dart           # Feed
@@ -125,12 +132,13 @@ cd AchadoDoCampus
 
 ### 2. Backend
 
-A API lê duas variáveis de ambiente (os segredos **não** ficam no repositório):
+A API lê variáveis de ambiente (os segredos **não** ficam no repositório). As imagens são armazenadas no diretório `uploads` por padrão; configure `UPLOAD_DIR` para apontar para um volume persistente em implantação:
 
 | Variável | Descrição |
 | --- | --- |
 | `MONGODB_URI` | String de conexão do MongoDB (o banco usado é `achados`) |
 | `JWT_SECRET` | Chave para assinar os tokens, com **pelo menos 32 caracteres** |
+| `UPLOAD_DIR` | Diretório persistente para imagens (opcional; padrão: `uploads`) |
 
 **Linux / macOS**
 
@@ -183,7 +191,19 @@ Todas as rotas, exceto `/auth/**`, exigem o cabeçalho `Authorization: Bearer <t
 | `POST` | `/auth/login` | Autentica e devolve o token |
 | `GET` | `/itens` | Lista itens (mais recentes primeiro). Filtros: `tipo=PERDIDO\|ENCONTRADO` e `busca=texto` |
 | `GET` | `/itens/estatisticas` | Indicadores do dashboard. Parâmetro `periodo=7d\|30d\|90d` (padrão `30d`) |
-| `POST` | `/itens` | Publica um item |
+| `POST` | `/itens` | Publica um item sem imagens e notifica os demais usuários cadastrados |
+| `POST` | `/itens/com-imagens` | Publica item com até 5 arquivos JPG/PNG (10 MB cada), via `multipart/form-data` |
+| `GET` | `/notificacoes` | Lista as notificações do usuário autenticado |
+| `GET` | `/notificacoes/nao-lidas/contagem` | Retorna `{ "naoLidas": 2 }` para o usuário autenticado |
+| `PATCH` | `/notificacoes/{id}/lida` | Marca uma notificação própria como lida |
+| `PATCH` | `/notificacoes/lidas` | Marca todas as notificações próprias como lidas (204) |
+| `GET` | `/usuarios/me` | Consulta o perfil da conta autenticada |
+| `PATCH` | `/usuarios/me` | Atualiza nome/e-mail; exige a senha atual |
+| `PATCH` | `/usuarios/me/senha` | Altera a senha mediante confirmação da senha atual |
+| `POST` | `/usuarios/me/foto` | Atualiza foto do perfil (JPG/PNG de até 10 MB), via `multipart/form-data` no campo `foto` |
+| `DELETE` | `/usuarios/me` | Exclui a conta mediante senha; remove itens, fotos e notificações ligadas a esses itens |
+
+As imagens de itens **perdidos** são visíveis aos usuários autenticados. As imagens de itens **encontrados** são retornadas somente ao autor da publicação, preservando a conferência da propriedade do objeto.
 
 **Exemplos**
 
@@ -198,6 +218,17 @@ curl -X POST http://localhost:8080/itens \
   -H "Authorization: Bearer SEU_TOKEN" \
   -H "Content-Type: application/json" \
   -d '{"tipo":"PERDIDO","titulo":"Mochila preta","descricao":"Adesivo de gatinho na alça","local":"Biblioteca","categoria":"Outros"}'
+
+# Publicar um item com fotos (é possível repetir o campo imagens)
+curl -X POST http://localhost:8080/itens/com-imagens \
+  -H "Authorization: Bearer SEU_TOKEN" \
+  -F tipo=PERDIDO \
+  -F titulo="Mochila preta" \
+  -F descricao="Adesivo de gatinho na alça" \
+  -F local=Biblioteca \
+  -F categoria=Outros \
+  -F imagens=@/caminho/mochila.jpg \
+  -F imagens=@/caminho/detalhe.png
 
 # Buscar
 curl -H "Authorization: Bearer SEU_TOKEN" "http://localhost:8080/itens?tipo=PERDIDO&busca=mochila"

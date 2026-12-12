@@ -26,6 +26,7 @@ import undf.achados_api.model.Status;
 import undf.achados_api.model.Tipo;
 import undf.achados_api.notification.NotificacaoService;
 import undf.achados_api.repository.ItemRepository;
+import undf.achados_api.repository.UsuarioRepository;
 import undf.achados_api.storage.ImagemStorageService;
 
 @RestController
@@ -35,12 +36,14 @@ public class ItemController {
     private final ItemRepository repository;
     private final NotificacaoService notificacaoService;
     private final ImagemStorageService imagemStorageService;
+    private final UsuarioRepository usuarios;
 
     public ItemController(ItemRepository repository, NotificacaoService notificacaoService,
-            ImagemStorageService imagemStorageService) {
+            ImagemStorageService imagemStorageService, UsuarioRepository usuarios) {
         this.repository = repository;
         this.notificacaoService = notificacaoService;
         this.imagemStorageService = imagemStorageService;
+        this.usuarios = usuarios;
     }
 
     @GetMapping
@@ -97,7 +100,10 @@ public class ItemController {
 
     private Item salvarItem(Tipo tipo, String titulo, String descricao, String local,
             String categoria, List<String> imagens, Jwt jwt) {
-        Item item = new Item(null, jwt.getSubject(), jwt.getClaimAsString("nome"),
+        String nomeAutor = usuarios.findById(jwt.getSubject())
+                .map(usuario -> usuario.nome())
+                .orElse(jwt.getClaimAsString("nome"));
+        Item item = new Item(null, jwt.getSubject(), nomeAutor,
                 tipo, titulo, descricao, local, categoria, Status.ABERTO,
                 Instant.now(), new ArrayList<>(), imagens);
         Item salvo = repository.save(item);
