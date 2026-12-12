@@ -57,7 +57,6 @@ class _HomePageState extends State<HomePage> {
   int _selectedNavigationIndex = 0;
   int _feedRefresh = 0;
   int _unreadNotificationCount = 0;
-  List<ApiItem> _recentItems = [];
   String _selectedPeriod = '30d';
   ApiStats? _stats;
   bool _statsLoading = true;
@@ -68,7 +67,6 @@ class _HomePageState extends State<HomePage> {
   void initState() {
     super.initState();
     _loadStats(showSpinner: false);
-    _loadRecentItems();
     _loadUnreadNotificationCount();
   }
 
@@ -97,17 +95,6 @@ class _HomePageState extends State<HomePage> {
     }
   }
 
-  Future<void> _loadRecentItems() async {
-    try {
-      final items = await _api.fetchItems();
-      if (!mounted) return;
-      setState(() => _recentItems = items.take(3).toList());
-    } on ApiException {
-      if (!mounted) return;
-      setState(() => _recentItems = []);
-    }
-  }
-
   Future<void> _loadUnreadNotificationCount() async {
     try {
       final count = await _api.fetchUnreadNotificationCount();
@@ -130,14 +117,18 @@ class _HomePageState extends State<HomePage> {
     );
     if (published != true || !mounted) return;
     setState(() => _feedRefresh++);
-    _loadRecentItems();
     _loadStats();
   }
 
-  Future<void> _openProfile() async {
+  Future<void> _openProfile({bool abrirReivindicacoes = false}) async {
     final deleted = await Navigator.push<bool>(
       context,
-      MaterialPageRoute<bool>(builder: (_) => ProfilePage(onLogout: _logout)),
+      MaterialPageRoute<bool>(
+        builder: (_) => ProfilePage(
+          onLogout: _logout,
+          abrirReivindicacoes: abrirReivindicacoes,
+        ),
+      ),
     );
     if (!mounted) return;
     if (deleted == true) {
@@ -165,7 +156,6 @@ class _HomePageState extends State<HomePage> {
       setState(() => _selectedNavigationIndex = index);
       if (index == 4) {
         _loadStats();
-        _loadRecentItems();
       }
     }
   }
@@ -179,6 +169,7 @@ class _HomePageState extends State<HomePage> {
         child: switch (_selectedNavigationIndex) {
           1 => const SearchPage(),
           3 => NotificationsPage(
+              onOpenClaims: () => _openProfile(abrirReivindicacoes: true),
               onUnreadCountChanged: (count) {
                 if (mounted && count != _unreadNotificationCount) {
                   setState(() => _unreadNotificationCount = count);
@@ -203,6 +194,9 @@ class _HomePageState extends State<HomePage> {
   }
 
   Widget _buildDashboard() {
+    final recentItems = _statsLoading || _statsError != null
+        ? const <ApiRecentItem>[]
+        : _stats?.itensRecentes ?? const <ApiRecentItem>[];
     return Column(
       children: [
         _DashboardHeader(
@@ -221,9 +215,9 @@ class _HomePageState extends State<HomePage> {
             child: Column(
               children: [
                 _buildStatsSection(),
-                if (_recentItems.isNotEmpty) ...[
+                if (recentItems.isNotEmpty) ...[
                   const SizedBox(height: 14),
-                  _RecentItemsCard(items: _recentItems),
+                  _RecentItemsCard(items: recentItems),
                 ],
                 const SizedBox(height: 12),
               ],
@@ -443,8 +437,6 @@ class _StatisticsCards extends StatelessWidget {
             child: _StatisticCard(
               title: 'Itens perdidos',
               value: '$lostTotal',
-              note: '+12% no\nperíodo',
-              noteColor: const Color(0xFFDC2626),
             ),
           ),
           const SizedBox(width: 10),
@@ -452,8 +444,6 @@ class _StatisticsCards extends StatelessWidget {
             child: _StatisticCard(
               title: 'Itens\n encontrados',
               value: '$foundTotal',
-              note: '+8% no\nperíodo',
-              noteColor: const Color(0xFF059669),
             ),
           ),
           const SizedBox(width: 10),
@@ -461,7 +451,7 @@ class _StatisticsCards extends StatelessWidget {
             child: _StatisticCard(
               title: 'Taxa de\nrecuperação',
               value: '$recoveryRate%',
-              note: 'de itens\nencerrados',
+              note: 'Encontrados ÷ perdidos',
               highlighted: true,
             ),
           ),
@@ -474,15 +464,13 @@ class _StatisticsCards extends StatelessWidget {
 class _StatisticCard extends StatelessWidget {
   final String title;
   final String value;
-  final String note;
-  final Color noteColor;
+  final String? note;
   final bool highlighted;
 
   const _StatisticCard({
     required this.title,
     required this.value,
-    required this.note,
-    this.noteColor = const Color(0xFFFFFFFF),
+    this.note,
     this.highlighted = false,
   });
 
@@ -527,16 +515,18 @@ class _StatisticCard extends StatelessWidget {
               fontWeight: FontWeight.w700,
             ),
           ),
-          const SizedBox(height: 4),
-          Text(
-            note,
-            style: TextStyle(
-              color: highlighted ? Colors.white : noteColor,
-              fontSize: 9.5,
-              height: 1.45,
-              fontWeight: FontWeight.w500,
+          if (note case final label?) ...[
+            const SizedBox(height: 4),
+            Text(
+              label,
+              style: TextStyle(
+                color: foreground,
+                fontSize: 9.5,
+                height: 1.45,
+                fontWeight: FontWeight.w500,
+              ),
             ),
-          ),
+          ],
         ],
       ),
     );
@@ -841,7 +831,7 @@ class _LocationsCardState extends State<_LocationsCard> {
 
 // TEMPORÁRIO: interface independente para ajustar dados durante demonstrações.
 class _RecentItemsCard extends StatelessWidget {
-  final List<ApiItem> items;
+  final List<ApiRecentItem> items;
 
   const _RecentItemsCard({required this.items});
 
@@ -864,7 +854,7 @@ class _RecentItemsCard extends StatelessWidget {
               .take(3)
               .map(
                 (item) => InkWell(
-                  onTap: item.isLost ? null : () => FoundItemPage.open(context, item.id),
+                  onTap: item.isFound ? () => FoundItemPage.open(context, item.id) : null,
                   child: Padding(
                     padding: const EdgeInsets.symmetric(vertical: 5),
                     child: Row(

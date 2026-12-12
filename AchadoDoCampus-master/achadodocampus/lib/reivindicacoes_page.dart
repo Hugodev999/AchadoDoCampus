@@ -51,12 +51,12 @@ class _ReivindicacoesViewModel extends ChangeNotifier {
     }
   }
 
-  Future<void> atualizar(
+  Future<ApiReivindicacao?> atualizar(
     String id,
     AcaoReivindicacao acao, {
     String? justificativa,
   }) async {
-    if (!atualizando.add(id)) return;
+    if (!atualizando.add(id)) return null;
     notifyListeners();
     try {
       final atualizado = await _repository.atualizar(
@@ -69,6 +69,7 @@ class _ReivindicacoesViewModel extends ChangeNotifier {
             .map((pedido) => pedido.id == id ? atualizado : pedido)
             .toList();
       }
+      return atualizado;
     } finally {
       if (!_descartado) {
         atualizando.remove(id);
@@ -116,7 +117,18 @@ class _ReivindicacoesSectionState extends State<ReivindicacoesSection> {
     String? justificativa,
   }) async {
     try {
-      await _model.atualizar(pedido.id, acao, justificativa: justificativa);
+      final atualizado = await _model.atualizar(
+        pedido.id,
+        acao,
+        justificativa: justificativa,
+      );
+      if (mounted &&
+          acao == AcaoReivindicacao.entregar &&
+          atualizado?.status == 'CONCLUIDA') {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Entrega registrada.')),
+        );
+      }
     } on ApiException catch (erro) {
       if (!mounted) return;
       ScaffoldMessenger.of(context)

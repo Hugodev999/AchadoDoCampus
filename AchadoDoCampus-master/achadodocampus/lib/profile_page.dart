@@ -13,8 +13,13 @@ const Color _profileBackground = Color(0xFFF5F8FC);
 
 class ProfilePage extends StatefulWidget {
   final VoidCallback onLogout;
+  final bool abrirReivindicacoes;
 
-  const ProfilePage({super.key, required this.onLogout});
+  const ProfilePage({
+    super.key,
+    required this.onLogout,
+    this.abrirReivindicacoes = false,
+  });
 
   @override
   State<ProfilePage> createState() => _ProfilePageState();
@@ -354,9 +359,14 @@ class _ProfilePageState extends State<ProfilePage> {
 
   Widget _buildContent() {
     final user = _user!;
+    const reivindicacoes = _Card(child: ReivindicacoesSection());
     return ListView(
       padding: const EdgeInsets.fromLTRB(18, 18, 18, 32),
       children: [
+        if (widget.abrirReivindicacoes) ...[
+          reivindicacoes,
+          const SizedBox(height: 14),
+        ],
         _Card(
           child: Column(
             children: [
@@ -421,8 +431,10 @@ class _ProfilePageState extends State<ProfilePage> {
           ),
           const SizedBox(height: 14),
         ],
-        const _Card(child: ReivindicacoesSection()),
-        const SizedBox(height: 14),
+        if (!widget.abrirReivindicacoes) ...[
+          reivindicacoes,
+          const SizedBox(height: 14),
+        ],
         _Card(
           title: 'Dados pessoais',
           subtitle: 'Atualize seu nome e e-mail de acesso.',

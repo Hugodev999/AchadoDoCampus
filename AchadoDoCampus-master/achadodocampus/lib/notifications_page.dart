@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 
 import 'api_service.dart';
-import 'reivindicacoes_page.dart';
 
 const Color _notificationBlue = Color(0xFF2563EB);
 const Color _notificationInk = Color(0xFF15233B);
@@ -10,10 +9,12 @@ const Color _notificationBackground = Color(0xFFF5F8FC);
 
 class NotificationsPage extends StatefulWidget {
   final ValueChanged<int>? onUnreadCountChanged;
+  final Future<void> Function()? onOpenClaims;
 
   const NotificationsPage({
     super.key,
     this.onUnreadCountChanged,
+    this.onOpenClaims,
   });
 
   @override
@@ -97,14 +98,13 @@ class _NotificationsPageState extends State<NotificationsPage> {
   }
 
   Future<void> _openNotification(ApiNotification notification) async {
-    await _markAsRead(notification);
-    if (!mounted) return;
-    if (notification.tipo == 'REIVINDICACAO_APROVADA' ||
-        notification.tipo == 'REIVINDICACAO_RECUSADA') {
-      await Navigator.of(context).push<void>(
-        MaterialPageRoute(builder: (_) => const ReivindicacoesPage()),
-      );
-    }
+    final abrirPerfil = widget.onOpenClaims;
+    final isClaim = notification.tipo == 'REIVINDICACAO_APROVADA' ||
+        notification.tipo == 'REIVINDICACAO_RECUSADA';
+    await Future.wait([
+      _markAsRead(notification),
+      if (isClaim && abrirPerfil != null) abrirPerfil(),
+    ]);
   }
 
   @override

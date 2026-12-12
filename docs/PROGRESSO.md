@@ -7,8 +7,8 @@
 | **F5 Reivindicação** | Cadastro, consulta, análise e foto autorizada na API e no app | B2 e B3 concluídos |
 | **F6 Confirmação e entrega** | App integrado à confirmação, negativa e entrega da API | B3 concluído |
 | **F7 Perfil** | Editar, alterar senha, excluir conta e consultar reivindicações | Cartão de reivindicação concluído no B3 |
-| **F8 Notificações** | Aprovação e recusa abrem as reivindicações no app | B2 e B3 concluídos para reivindicações |
-| **F9 Dashboard** | API inclui os cinco itens mais recentes do período na visão pública | Ajustar a taxa e os percentuais |
+| **F8 Notificações** | Aprovação e recusa abrem o perfil na seção Minhas reivindicações | B3b concluído |
+| **F9 Dashboard** | Taxa descreve encontrados ÷ perdidos e recentes usam a visão pública do período | B3b concluído |
 | **F10 e F11** | Não iniciados | Cortados hoje |
 
 ## B0+B1 — API
@@ -38,3 +38,11 @@
 - Os cartões de estatísticas se ajustam à altura do conteúdo em telas estreitas, corrigindo o estouro identificado pelos testes do dashboard.
 - `flutter analyze --no-pub --no-fatal-infos` passou sem erros ou avisos, com 17 apontamentos informativos. Os seis testes de `flutter test --no-pub` passaram.
 - A seção 2.4 da especificação continua indisponível no checkout. O B3 seguiu a descrição da tarefa para T-07 e T-13.
+
+## B3b — App Flutter e API
+
+- O dashboard descreve a taxa como encontrados ÷ perdidos e remove as variações fixas. Os itens recentes vêm da visão pública de `GET /itens/estatisticas` para o período selecionado, e o app lê apenas identificador, tipo, título e local.
+- A fila da equipe mantém a ação Registrar entrega para propriedade confirmada. A resposta do B2 atualiza o cartão e o retira da fila ao concluir a entrega. O app confirma o registro na tela.
+- Notificações de aprovação e recusa abrem o perfil com Minhas reivindicações no topo.
+- O teste HTTP de itens recentes verifica a ausência de fotos e características para os dois perfis.
+- `flutter analyze --no-pub --no-fatal-infos` terminou sem erros ou avisos, com 17 apontamentos informativos. Passaram os 6 testes Flutter e os 19 testes da API, incluindo entrega no MongoDB 8.0.

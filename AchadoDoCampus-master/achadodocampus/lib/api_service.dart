@@ -183,17 +183,32 @@ class ApiLocationStat {
   }
 }
 
+class ApiRecentItem {
+  final String id;
+  final String titulo;
+  final String local;
+  final bool isFound;
+
+  ApiRecentItem.fromJson(Map<String, dynamic> json)
+      : id = json['id'] as String,
+        titulo = json['titulo'] as String,
+        local = (json['local'] as String?) ?? '',
+        isFound = json['tipo'] == 'ENCONTRADO';
+}
+
 class ApiStats {
   final int perdidos;
   final int encontrados;
   final List<ApiCategoryStat> categorias;
   final List<ApiLocationStat> locais;
+  final List<ApiRecentItem> itensRecentes;
 
   const ApiStats({
     required this.perdidos,
     required this.encontrados,
     required this.categorias,
     required this.locais,
+    this.itensRecentes = const [],
   });
 
   factory ApiStats.fromJson(Map<String, dynamic> json) {
@@ -205,6 +220,9 @@ class ApiStats {
           .toList(),
       locais: (json['locais'] as List<dynamic>)
           .map((e) => ApiLocationStat.fromJson(e as Map<String, dynamic>))
+          .toList(),
+      itensRecentes: (json['itensRecentes'] as List<dynamic>? ?? const [])
+          .map((e) => ApiRecentItem.fromJson(e as Map<String, dynamic>))
           .toList(),
     );
   }

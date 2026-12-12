@@ -101,9 +101,14 @@ class ItemApiTest {
                 .andExpect(status().isOk()), "$[0]");
         checarVisaoPublica(mvc.perform(get("/itens/i1").header(HttpHeaders.AUTHORIZATION, "Bearer equipe"))
                 .andExpect(status().isOk()), "$");
-        checarVisaoPublica(mvc.perform(get("/itens/estatisticas")
-                .header(HttpHeaders.AUTHORIZATION, "Bearer usuario")).andExpect(status().isOk()),
-                "$.itensRecentes[0]");
+        for (String perfil : List.of("usuario", "equipe")) {
+            ResultActions dashboard = mvc.perform(get("/itens/estatisticas")
+                    .header(HttpHeaders.AUTHORIZATION, "Bearer " + perfil))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.itensRecentes[0].titulo").value("Mochila"))
+                    .andExpect(jsonPath("$.itensRecentes[0].local").value("Biblioteca"));
+            checarVisaoPublica(dashboard, "$.itensRecentes[0]");
+        }
         mvc.perform(get("/itens").param("busca", "Fabricante")
                 .header(HttpHeaders.AUTHORIZATION, "Bearer usuario"))
                 .andExpect(status().isOk()).andExpect(jsonPath("$").isEmpty());
