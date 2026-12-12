@@ -402,9 +402,11 @@ class _FeedPostCard extends StatelessWidget {
           borderRadius: BorderRadius.circular(13),
           child: SizedBox(
             height: 148,
-            child: post.showBackpack
-                ? const CustomPaint(painter: _BackpackPainter())
-                : _FoundItemIllustration(color: post.illustrationColor),
+            child: post.images.isNotEmpty
+                ? _PostImagesGallery(images: post.images)
+                : post.showBackpack
+                    ? const CustomPaint(painter: _BackpackPainter())
+                    : _FoundItemIllustration(color: post.illustrationColor),
           ),
         ),
         const SizedBox(height: 9),
@@ -623,6 +625,71 @@ class _BackpackPainter extends CustomPainter {
   bool shouldRepaint(covariant _BackpackPainter oldDelegate) => false;
 }
 
+class _PostImagesGallery extends StatefulWidget {
+  final List<String> images;
+
+  const _PostImagesGallery({required this.images});
+
+  @override
+  State<_PostImagesGallery> createState() => _PostImagesGalleryState();
+}
+
+class _PostImagesGalleryState extends State<_PostImagesGallery> {
+  int _currentIndex = 0;
+
+  @override
+  Widget build(BuildContext context) {
+    final api = ApiService();
+    return Stack(
+      fit: StackFit.expand,
+      children: [
+        PageView.builder(
+          itemCount: widget.images.length,
+          onPageChanged: (index) => setState(() => _currentIndex = index),
+          itemBuilder: (context, index) => Image.network(
+            api.imageUrl(widget.images[index]),
+            headers: api.imageHeaders,
+            fit: BoxFit.cover,
+            errorBuilder: (_, __, ___) => Container(
+              color: const Color(0xFFEAF0F8),
+              alignment: Alignment.center,
+              child: const Icon(Icons.broken_image_outlined, color: _feedMuted, size: 32),
+            ),
+            loadingBuilder: (context, child, progress) {
+              if (progress == null) return child;
+              return Container(
+                color: const Color(0xFFEAF0F8),
+                alignment: Alignment.center,
+                child: const SizedBox(
+                  width: 22,
+                  height: 22,
+                  child: CircularProgressIndicator(strokeWidth: 2),
+                ),
+              );
+            },
+          ),
+        ),
+        if (widget.images.length > 1)
+          Positioned(
+            top: 8,
+            right: 8,
+            child: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+              decoration: BoxDecoration(
+                color: Colors.black.withValues(alpha: 0.6),
+                borderRadius: BorderRadius.circular(20),
+              ),
+              child: Text(
+                '${_currentIndex + 1}/${widget.images.length}',
+                style: const TextStyle(color: Colors.white, fontSize: 10, fontWeight: FontWeight.w600),
+              ),
+            ),
+          ),
+      ],
+    );
+  }
+}
+
 class _FeedPost {
   final String id;
   final String author;
@@ -631,6 +698,7 @@ class _FeedPost {
   final String title;
   final String location;
   final String description;
+  final List<String> images;
   final int commentCount;
   final Color avatarColor;
   final bool isLost;
@@ -645,6 +713,7 @@ class _FeedPost {
     required this.title,
     required this.location,
     required this.description,
+    required this.images,
     required this.commentCount,
     required this.avatarColor,
     required this.isLost,
@@ -661,6 +730,7 @@ class _FeedPost {
       title: item.titulo,
       location: item.local,
       description: item.descricao,
+      images: item.imagens,
       commentCount: item.comentarios,
       avatarColor: const Color(0xFFDCEAFF),
       isLost: item.isLost,

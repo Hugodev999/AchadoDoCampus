@@ -18,7 +18,7 @@ class ItemConsultasTest {
 
     private static Item item(Tipo tipo, String titulo, String descricao, String local, String categoria) {
         return new Item(null, "u1", "Ana", tipo, titulo, descricao, local, categoria,
-                Status.ABERTO, Instant.now(), new ArrayList<>());
+                Status.ABERTO, Instant.now(), new ArrayList<>(), List.of());
     }
 
     @Test

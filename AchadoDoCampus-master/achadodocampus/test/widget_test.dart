@@ -65,8 +65,39 @@ MockClient _fakeBackend(
   Object stats = _stats,
   bool itemsFail = false,
 }) {
+  final notifications = <Map<String, dynamic>>[
+    {
+      'id': 'n1',
+      'usuarioId': 'u1',
+      'tipo': 'NOVO_ITEM',
+      'titulo': 'Novo item perdido no campus',
+      'mensagem': 'Ana Souza publicou: Mochila preta',
+      'itemId': '3',
+      'itemTitulo': 'Mochila preta',
+      'lida': false,
+      'criadaEm': DateTime.now().toUtc().toIso8601String(),
+    },
+  ];
   return MockClient((request) async {
     requests.add(request.url);
+    if (request.url.path == '/notificacoes' && request.method == 'GET') {
+      return _json(notifications);
+    }
+    if (request.url.path == '/notificacoes/nao-lidas/contagem') {
+      return _json({'naoLidas': notifications.where((n) => n['lida'] == false).length});
+    }
+    if (request.method == 'PATCH' && request.url.path == '/notificacoes/lidas') {
+      for (final notification in notifications) {
+        notification['lida'] = true;
+      }
+      return http.Response('', 204);
+    }
+    if (request.method == 'PATCH' && request.url.path.endsWith('/lida')) {
+      final id = request.url.path.split('/').elementAt(2);
+      final notification = notifications.firstWhere((n) => n['id'] == id);
+      notification['lida'] = true;
+      return _json(notification);
+    }
     if (request.url.path == '/itens/estatisticas') return _json(stats);
     if (request.url.path == '/itens') {
       if (itemsFail) return http.Response('erro', 500);
@@ -185,4 +216,28 @@ void main() {
     expect(find.text('Nenhum item publicado neste período.'), findsOneWidget);
     expect(find.text('Distribuição dos itens perdidos'), findsNothing);
   });
+
+  testWidgets('notificações aparecem e podem ser marcadas como lidas', (tester) async {
+    final requests = <Uri>[];
+    ApiService().client = _fakeBackend(requests);
+    await _openHome(tester);
+
+    await tester.tap(find.text('Notificações'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Novo item perdido no campus'), findsOneWidget);
+    expect(find.text('Não lidas (1)'), findsOneWidget);
+
+    await tester.tap(find.text('Novo item perdido no campus'));
+    await tester.pumpAndSettle();
+
+    expect(
+      requests.any((u) => u.path == '/notificacoes/n1/lida'),
+      isTrue,
+    );
+    await tester.tap(find.text('Não lidas'));
+    await tester.pumpAndSettle();
+    expect(find.text('Tudo em dia por aqui!'), findsOneWidget);
+  });
+
 }

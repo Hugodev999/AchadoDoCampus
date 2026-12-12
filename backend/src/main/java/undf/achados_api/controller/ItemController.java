@@ -6,6 +6,8 @@ import java.util.ArrayList;
 import java.util.List;
 
 import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
+import org.springframework.web.multipart.MultipartFile;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -22,25 +24,34 @@ import jakarta.validation.Valid;
 import undf.achados_api.model.Item;
 import undf.achados_api.model.Status;
 import undf.achados_api.model.Tipo;
+import undf.achados_api.notification.NotificacaoService;
 import undf.achados_api.repository.ItemRepository;
+import undf.achados_api.storage.ImagemStorageService;
 
 @RestController
 @RequestMapping("/itens")
 public class ItemController {
 
     private final ItemRepository repository;
+    private final NotificacaoService notificacaoService;
+    private final ImagemStorageService imagemStorageService;
 
-    public ItemController(ItemRepository repository) {
+    public ItemController(ItemRepository repository, NotificacaoService notificacaoService,
+            ImagemStorageService imagemStorageService) {
         this.repository = repository;
+        this.notificacaoService = notificacaoService;
+        this.imagemStorageService = imagemStorageService;
     }
 
     @GetMapping
-    public List<Item> listar(@RequestParam(required = false) Tipo tipo,
-            @RequestParam(required = false) String busca) {
+    public List<ItemResponse> listar(@RequestParam(required = false) Tipo tipo,
+            @RequestParam(required = false) String busca, @AuthenticationPrincipal Jwt jwt) {
         List<Item> itens = tipo == null
                 ? repository.findAllByOrderByCriadoEmDesc()
                 : repository.findByTipoOrderByCriadoEmDesc(tipo);
-        return ItemConsultas.filtrar(itens, busca);
+        return ItemConsultas.filtrar(itens, busca).stream()
+                .map(item -> ItemResponse.from(item, jwt.getSubject()))
+                .toList();
     }
 
     @GetMapping("/estatisticas")
@@ -58,10 +69,39 @@ public class ItemController {
 
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
-    public Item criar(@Valid @RequestBody NovoItemRequest req, @AuthenticationPrincipal Jwt jwt) {
+    public ItemResponse criar(@Valid @RequestBody NovoItemRequest req, @AuthenticationPrincipal Jwt jwt) {
+        Item salvo = salvarItem(req.tipo(), req.titulo(), req.descricao(), req.local(), req.categoria(),
+                List.of(), jwt);
+        return ItemResponse.from(salvo, jwt.getSubject());
+    }
+
+    @PostMapping(path = "/com-imagens", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    @ResponseStatus(HttpStatus.CREATED)
+    public ItemResponse criarComImagens(
+            @RequestParam Tipo tipo,
+            @RequestParam String titulo,
+            @RequestParam(defaultValue = "") String descricao,
+            @RequestParam String local,
+            @RequestParam String categoria,
+            @RequestParam(name = "imagens", required = false) List<MultipartFile> imagens,
+            @AuthenticationPrincipal Jwt jwt) {
+        if (titulo == null || titulo.isBlank() || local == null || local.isBlank()
+                || categoria == null || categoria.isBlank()) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                    "Preencha o título, o local e a categoria.");
+        }
+        List<String> urls = imagemStorageService.salvar(imagens);
+        Item salvo = salvarItem(tipo, titulo, descricao, local, categoria, urls, jwt);
+        return ItemResponse.from(salvo, jwt.getSubject());
+    }
+
+    private Item salvarItem(Tipo tipo, String titulo, String descricao, String local,
+            String categoria, List<String> imagens, Jwt jwt) {
         Item item = new Item(null, jwt.getSubject(), jwt.getClaimAsString("nome"),
-                req.tipo(), req.titulo(), req.descricao(), req.local(), req.categoria(),
-                Status.ABERTO, Instant.now(), new ArrayList<>());
-        return repository.save(item);
+                tipo, titulo, descricao, local, categoria, Status.ABERTO,
+                Instant.now(), new ArrayList<>(), imagens);
+        Item salvo = repository.save(item);
+        notificacaoService.avisarNovoItem(salvo);
+        return salvo;
     }
 }   

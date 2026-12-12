@@ -2,6 +2,8 @@ import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
+import 'package:http_parser/http_parser.dart';
+import 'package:image_picker/image_picker.dart';
 
 class ApiException implements Exception {
   final String message;
@@ -24,6 +26,7 @@ class ApiItem {
   final String status;
   final DateTime criadoEm;
   final int comentarios;
+  final List<String> imagens;
 
   const ApiItem({
     required this.id,
@@ -36,6 +39,7 @@ class ApiItem {
     required this.status,
     required this.criadoEm,
     required this.comentarios,
+    required this.imagens,
   });
 
   bool get isLost => tipo == 'PERDIDO';
@@ -60,6 +64,56 @@ class ApiItem {
       status: (json['status'] as String?) ?? 'ABERTO',
       criadoEm: DateTime.parse(json['criadoEm'] as String),
       comentarios: (json['comentarios'] as List<dynamic>?)?.length ?? 0,
+      imagens: (json['imagens'] as List<dynamic>?)
+              ?.whereType<String>()
+              .toList() ??
+          const [],
+    );
+  }
+}
+
+
+class ApiNotification {
+  final String id;
+  final String tipo;
+  final String titulo;
+  final String mensagem;
+  final String? itemId;
+  final String? itemTitulo;
+  final bool lida;
+  final DateTime criadaEm;
+
+  const ApiNotification({
+    required this.id,
+    required this.tipo,
+    required this.titulo,
+    required this.mensagem,
+    required this.itemId,
+    required this.itemTitulo,
+    required this.lida,
+    required this.criadaEm,
+  });
+
+  String get timeAgo {
+    final difference = DateTime.now().difference(criadaEm);
+    if (difference.isNegative || difference.inMinutes < 1) return 'agora';
+    if (difference.inMinutes < 60) return 'há ${difference.inMinutes} min';
+    if (difference.inHours < 24) return 'há ${difference.inHours}h';
+    if (difference.inDays < 7) return 'há ${difference.inDays}d';
+    if (difference.inDays < 30) return 'há ${(difference.inDays / 7).floor()} sem';
+    return 'há ${(difference.inDays / 30).floor()} meses';
+  }
+
+  factory ApiNotification.fromJson(Map<String, dynamic> json) {
+    return ApiNotification(
+      id: json['id'] as String,
+      tipo: (json['tipo'] as String?) ?? 'SISTEMA',
+      titulo: (json['titulo'] as String?) ?? 'Notificação',
+      mensagem: (json['mensagem'] as String?) ?? '',
+      itemId: json['itemId'] as String?,
+      itemTitulo: json['itemTitulo'] as String?,
+      lida: (json['lida'] as bool?) ?? false,
+      criadaEm: DateTime.parse(json['criadaEm'] as String).toLocal(),
     );
   }
 }
@@ -149,6 +203,16 @@ class ApiService {
   String get userName => _userName;
   bool get isLoggedIn => _token != null;
 
+  Map<String, String> get imageHeaders => {
+        if (_token != null) 'Authorization': 'Bearer $_token',
+      };
+
+  String imageUrl(String path) {
+    final uri = Uri.tryParse(path);
+    if (uri != null && uri.hasScheme) return path;
+    return '$baseUrl${path.startsWith('/') ? '' : '/'}$path';
+  }
+
   Map<String, String> get _headers => {
         'Content-Type': 'application/json',
         if (_token != null) 'Authorization': 'Bearer $_token',
@@ -174,6 +238,10 @@ class ApiService {
 
   Future<http.Response> _get(String path) {
     return _send(() => _client.get(Uri.parse('$baseUrl$path'), headers: _headers));
+  }
+
+  Future<http.Response> _patch(String path) {
+    return _send(() => _client.patch(Uri.parse('$baseUrl$path'), headers: _headers));
   }
 
   void _requireSession(http.Response response) {
@@ -278,17 +346,66 @@ class ApiService {
     required String descricao,
     required String local,
     required String categoria,
+    List<XFile> imagens = const [],
   }) async {
-    final response = await _post('/itens', {
-      'tipo': tipo,
-      'titulo': titulo,
-      'descricao': descricao,
-      'local': local,
-      'categoria': categoria,
-    });
+    http.Response response;
+    if (imagens.isEmpty) {
+      response = await _post('/itens', {
+        'tipo': tipo,
+        'titulo': titulo,
+        'descricao': descricao,
+        'local': local,
+        'categoria': categoria,
+      });
+    } else {
+      final request = http.MultipartRequest(
+        'POST',
+        Uri.parse('$baseUrl/itens/com-imagens'),
+      );
+      if (_token != null) {
+        request.headers['Authorization'] = 'Bearer $_token';
+      }
+      request.fields.addAll({
+        'tipo': tipo,
+        'titulo': titulo,
+        'descricao': descricao,
+        'local': local,
+        'categoria': categoria,
+      });
+
+      try {
+        for (final imagem in imagens) {
+          final bytes = await imagem.readAsBytes();
+          final filename = imagem.name;
+          final extension = filename.toLowerCase().split('.').last;
+          final subtype = extension == 'png' ? 'png' : 'jpeg';
+          request.files.add(
+            http.MultipartFile.fromBytes(
+              'imagens',
+              bytes,
+              filename: filename,
+              contentType: MediaType('image', subtype),
+            ),
+          );
+        }
+
+        final streamed = await _client
+            .send(request)
+            .timeout(const Duration(seconds: 90));
+        response = await http.Response.fromStream(streamed);
+      } on Exception {
+        throw ApiException('Não foi possível enviar as imagens. Verifique sua conexão.');
+      }
+    }
+
     _requireSession(response);
-    if (response.statusCode == 400) {
-      throw ApiException('Preencha o título, o local e a categoria.', 400);
+    if (response.statusCode == 400 || response.statusCode == 413) {
+      throw ApiException(
+        response.statusCode == 413
+            ? 'As imagens excedem o tamanho máximo permitido.'
+            : 'Confira os dados e envie somente imagens JPG ou PNG de até 10 MB.',
+        response.statusCode,
+      );
     }
     if (response.statusCode != 201) {
       throw ApiException(
@@ -298,4 +415,55 @@ class ApiService {
     }
     return ApiItem.fromJson(_decode(response) as Map<String, dynamic>);
   }
+
+  Future<List<ApiNotification>> fetchNotifications() async {
+    final response = await _get('/notificacoes');
+    _requireSession(response);
+    if (response.statusCode != 200) {
+      throw ApiException(
+        'Erro ao carregar as notificações (${response.statusCode}).',
+        response.statusCode,
+      );
+    }
+    final list = _decode(response) as List<dynamic>;
+    return list
+        .map((json) => ApiNotification.fromJson(json as Map<String, dynamic>))
+        .toList();
+  }
+
+  Future<int> fetchUnreadNotificationCount() async {
+    final response = await _get('/notificacoes/nao-lidas/contagem');
+    _requireSession(response);
+    if (response.statusCode != 200) {
+      throw ApiException(
+        'Erro ao carregar a contagem de notificações (${response.statusCode}).',
+        response.statusCode,
+      );
+    }
+    final data = _decode(response) as Map<String, dynamic>;
+    return (data['naoLidas'] as num).toInt();
+  }
+
+  Future<void> markNotificationAsRead(String id) async {
+    final response = await _patch('/notificacoes/${Uri.encodeComponent(id)}/lida');
+    _requireSession(response);
+    if (response.statusCode != 200) {
+      throw ApiException(
+        'Não foi possível marcar a notificação como lida (${response.statusCode}).',
+        response.statusCode,
+      );
+    }
+  }
+
+  Future<void> markAllNotificationsAsRead() async {
+    final response = await _patch('/notificacoes/lidas');
+    _requireSession(response);
+    if (response.statusCode != 204) {
+      throw ApiException(
+        'Não foi possível marcar todas as notificações como lidas (${response.statusCode}).',
+        response.statusCode,
+      );
+    }
+  }
+
 }

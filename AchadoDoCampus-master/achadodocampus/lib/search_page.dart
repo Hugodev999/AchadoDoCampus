@@ -470,6 +470,21 @@ class _ItemIllustration extends StatelessWidget {
       );
     }
 
+    if (item.images.isNotEmpty) {
+      final api = ApiService();
+      return Image.network(
+        api.imageUrl(item.images.first),
+        headers: api.imageHeaders,
+        fit: BoxFit.cover,
+        errorBuilder: (_, __, ___) => Container(
+          color: const Color(0xFFEFF6FF),
+          child: const Center(
+            child: Icon(Icons.broken_image_outlined, color: _searchMuted, size: 34),
+          ),
+        ),
+      );
+    }
+
     return Container(
       decoration: BoxDecoration(
         gradient: LinearGradient(
@@ -598,6 +613,7 @@ class _SearchItem {
   final bool isLost;
   final IconData icon;
   final Color imageColor;
+  final List<String> images;
   final bool imageProtected;
   final bool isPhone;
 
@@ -608,6 +624,7 @@ class _SearchItem {
     required this.isLost,
     required this.icon,
     required this.imageColor,
+    required this.images,
     this.imageProtected = false,
     this.isPhone = false,
   });
@@ -660,7 +677,8 @@ class _SearchItem {
       isLost: item.isLost,
       icon: icon,
       imageColor: color,
-      imageProtected: !item.isLost,
+      images: item.imagens,
+      imageProtected: !item.isLost && item.imagens.isEmpty,
       isPhone: isPhone,
     );
   }

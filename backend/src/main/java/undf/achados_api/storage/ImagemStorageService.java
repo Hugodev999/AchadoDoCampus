@@ -1,0 +1,85 @@
+package undf.achados_api.storage;
+
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.UUID;
+
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.http.HttpStatus;
+import org.springframework.stereotype.Service;
+import org.springframework.web.multipart.MultipartFile;
+import org.springframework.web.server.ResponseStatusException;
+
+@Service
+public class ImagemStorageService {
+
+    private static final int MAX_IMAGENS = 5;
+    private static final long MAX_BYTES = 10L * 1024 * 1024;
+
+    @Value("${app.upload.dir:uploads}")
+    private String diretorioUploads;
+
+    public List<String> salvar(List<MultipartFile> arquivos) {
+        if (arquivos == null || arquivos.isEmpty()) {
+            return List.of();
+        }
+        if (arquivos.size() > MAX_IMAGENS) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                    "Envie no máximo 5 imagens por item.");
+        }
+
+        Path diretorio = Path.of(diretorioUploads).toAbsolutePath().normalize();
+        List<String> urls = new ArrayList<>();
+        try {
+            Files.createDirectories(diretorio);
+            for (MultipartFile arquivo : arquivos) {
+                if (arquivo == null || arquivo.isEmpty()) {
+                    continue;
+                }
+                if (arquivo.getSize() > MAX_BYTES) {
+                    throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                            "Cada imagem deve ter no máximo 10 MB.");
+                }
+
+                byte[] conteudo = arquivo.getBytes();
+                String extensao = detectarExtensao(conteudo);
+                String nome = UUID.randomUUID() + extensao;
+                Path destino = diretorio.resolve(nome).normalize();
+                if (!destino.startsWith(diretorio)) {
+                    throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Nome de arquivo inválido.");
+                }
+                Files.write(destino, conteudo);
+                urls.add("/uploads/" + nome);
+            }
+        } catch (IOException e) {
+            throw new ResponseStatusException(HttpStatus.INTERNAL_SERVER_ERROR,
+                    "Não foi possível armazenar as imagens.", e);
+        }
+        return List.copyOf(urls);
+    }
+
+    private String detectarExtensao(byte[] bytes) {
+        // JPEG: FF D8 FF
+        if (bytes.length >= 3 && (bytes[0] & 0xFF) == 0xFF
+                && (bytes[1] & 0xFF) == 0xD8 && (bytes[2] & 0xFF) == 0xFF) {
+            return ".jpg";
+        }
+        // PNG: 89 50 4E 47 0D 0A 1A 0A
+        byte[] assinaturaPng = new byte[] {(byte) 0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A};
+        if (bytes.length >= assinaturaPng.length) {
+            boolean png = true;
+            for (int i = 0; i < assinaturaPng.length; i++) {
+                if (bytes[i] != assinaturaPng[i]) {
+                    png = false;
+                    break;
+                }
+            }
+            if (png) return ".png";
+        }
+        throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                "Formato inválido. Envie somente imagens JPG ou PNG.");
+    }
+}

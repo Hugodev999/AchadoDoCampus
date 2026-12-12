@@ -1,11 +1,14 @@
 import 'dart:math' as math;
+import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
+import 'package:image_picker/image_picker.dart';
 
 import 'api_service.dart';
 import 'auth_page.dart';
 import 'home_feed_page.dart';
 import 'search_page.dart';
+import 'notifications_page.dart';
 
 const Color _blue = Color(0xFF2563EB);
 const Color _ink = Color(0xFF15233B);
@@ -51,6 +54,7 @@ class _HomePageState extends State<HomePage> {
   final ApiService _api = ApiService();
   int _selectedNavigationIndex = 0;
   int _feedRefresh = 0;
+  int _unreadNotificationCount = 0;
   List<ApiItem> _recentItems = [];
   String _selectedPeriod = '30d';
   ApiStats? _stats;
@@ -63,6 +67,7 @@ class _HomePageState extends State<HomePage> {
     super.initState();
     _loadStats(showSpinner: false);
     _loadRecentItems();
+    _loadUnreadNotificationCount();
   }
 
   Future<void> _loadStats({bool showSpinner = true}) async {
@@ -101,6 +106,16 @@ class _HomePageState extends State<HomePage> {
     }
   }
 
+  Future<void> _loadUnreadNotificationCount() async {
+    try {
+      final count = await _api.fetchUnreadNotificationCount();
+      if (!mounted) return;
+      setState(() => _unreadNotificationCount = count);
+    } on ApiException {
+      // A tela de notificações mostrará o erro caso a API não esteja disponível.
+    }
+  }
+
   Future<void> _showAddItemModal() async {
     final published = await showModalBottomSheet<bool>(
       context: context,
@@ -131,7 +146,7 @@ class _HomePageState extends State<HomePage> {
       return;
     }
 
-    if (index == 0 || index == 1 || index == 4) {
+    if (index == 0 || index == 1 || index == 3 || index == 4) {
       setState(() => _selectedNavigationIndex = index);
       if (index == 4) {
         _loadStats();
@@ -148,6 +163,13 @@ class _HomePageState extends State<HomePage> {
         bottom: false,
         child: switch (_selectedNavigationIndex) {
           1 => const SearchPage(),
+          3 => NotificationsPage(
+              onUnreadCountChanged: (count) {
+                if (mounted && count != _unreadNotificationCount) {
+                  setState(() => _unreadNotificationCount = count);
+                }
+              },
+            ),
           4 => _buildDashboard(),
           _ => HomeFeedPage(
             key: ValueKey(_feedRefresh),
@@ -157,6 +179,7 @@ class _HomePageState extends State<HomePage> {
       ),
       bottomNavigationBar: _DashboardNavigation(
         selectedIndex: _selectedNavigationIndex,
+        unreadCount: _unreadNotificationCount,
         onSelect: _selectNavigationItem,
         onPublish: _showAddItemModal,
       ),
@@ -1126,11 +1149,13 @@ class _LocationsChartPainter extends CustomPainter {
 
 class _DashboardNavigation extends StatelessWidget {
   final int selectedIndex;
+  final int unreadCount;
   final ValueChanged<int> onSelect;
   final VoidCallback onPublish;
 
   const _DashboardNavigation({
     required this.selectedIndex,
+    required this.unreadCount,
     required this.onSelect,
     required this.onPublish,
   });
@@ -1189,6 +1214,8 @@ class _DashboardNavigation extends StatelessWidget {
             child: _NavigationItem(
               icon: Icons.notifications_none_outlined,
               label: 'Notificações',
+              selected: selectedIndex == 3,
+              badgeCount: unreadCount,
               onTap: () => onSelect(3),
             ),
           ),
@@ -1210,12 +1237,14 @@ class _NavigationItem extends StatelessWidget {
   final IconData icon;
   final String label;
   final bool selected;
+  final int badgeCount;
   final VoidCallback? onTap;
 
   const _NavigationItem({
     required this.icon,
     required this.label,
     this.selected = false,
+    this.badgeCount = 0,
     this.onTap,
   });
 
@@ -1227,7 +1256,34 @@ class _NavigationItem extends StatelessWidget {
       child: Column(
         mainAxisAlignment: MainAxisAlignment.center,
         children: [
-          Icon(icon, size: 21, color: color),
+          Stack(
+            clipBehavior: Clip.none,
+            children: [
+              Icon(icon, size: 21, color: color),
+              if (badgeCount > 0)
+                Positioned(
+                  right: -9,
+                  top: -6,
+                  child: Container(
+                    constraints: const BoxConstraints(minWidth: 15, minHeight: 15),
+                    padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 1),
+                    decoration: const BoxDecoration(
+                      color: Color(0xFFEF4444),
+                      shape: BoxShape.circle,
+                    ),
+                    alignment: Alignment.center,
+                    child: Text(
+                      badgeCount > 99 ? '99+' : '$badgeCount',
+                      style: const TextStyle(
+                        color: Colors.white,
+                        fontSize: 8,
+                        fontWeight: FontWeight.w800,
+                      ),
+                    ),
+                  ),
+                ),
+            ],
+          ),
           const SizedBox(height: 3),
           Text(
             label,
@@ -1254,6 +1310,8 @@ class _AddItemSheet extends StatefulWidget {
 
 class _AddItemSheetState extends State<_AddItemSheet> {
   final ApiService _api = ApiService();
+  final ImagePicker _imagePicker = ImagePicker();
+  final List<XFile> _images = [];
   final TextEditingController _titleController = TextEditingController();
   final TextEditingController _descriptionController = TextEditingController();
   String _type = 'PERDIDO';
@@ -1276,6 +1334,56 @@ class _AddItemSheetState extends State<_AddItemSheet> {
     );
   }
 
+  Future<void> _pickImages() async {
+    if (_images.length >= 5) {
+      setState(() => _error = 'Você pode anexar no máximo 5 fotos por item.');
+      return;
+    }
+
+    try {
+      final selected = await _imagePicker.pickMultiImage(
+        imageQuality: 85,
+        maxWidth: 1920,
+        maxHeight: 1920,
+      );
+      if (!mounted || selected.isEmpty) return;
+
+      final remaining = 5 - _images.length;
+      final accepted = <XFile>[];
+      for (final image in selected) {
+        if (accepted.length >= remaining) break;
+        final name = image.name.toLowerCase();
+        final isSupported = name.endsWith('.jpg') ||
+            name.endsWith('.jpeg') || name.endsWith('.png');
+        if (!isSupported) {
+          setState(() => _error = 'Use somente imagens JPG ou PNG.');
+          continue;
+        }
+        if (await image.length() > 10 * 1024 * 1024) {
+          setState(() => _error = 'Cada foto deve ter no máximo 10 MB.');
+          continue;
+        }
+        accepted.add(image);
+      }
+
+      if (!mounted) return;
+      setState(() {
+        _images.addAll(accepted);
+        if (accepted.isNotEmpty) _error = null;
+        if (selected.length > remaining) {
+          _error = 'O limite é de 5 fotos por publicação.';
+        }
+      });
+    } catch (_) {
+      if (!mounted) return;
+      setState(() => _error = 'Não foi possível selecionar as fotos. Tente novamente.');
+    }
+  }
+
+  void _removeImage(int index) {
+    setState(() => _images.removeAt(index));
+  }
+
   Future<void> _submit() async {
     final title = _titleController.text.trim();
     if (title.isEmpty || _location == null || _category == null) {
@@ -1293,6 +1401,7 @@ class _AddItemSheetState extends State<_AddItemSheet> {
         descricao: _descriptionController.text.trim(),
         local: _location!,
         categoria: _category!,
+        imagens: _images,
       );
       if (!mounted) return;
       Navigator.pop(context, true);
@@ -1369,6 +1478,56 @@ class _AddItemSheetState extends State<_AddItemSheet> {
               textCapitalization: TextCapitalization.sentences,
               decoration: _fieldDecoration('Descrição (opcional)'),
             ),
+            const SizedBox(height: 18),
+            Row(
+              children: [
+                const Expanded(
+                  child: Text(
+                    'Fotos do item',
+                    style: TextStyle(
+                      color: _ink,
+                      fontSize: 14,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                ),
+                Text(
+                  '${_images.length}/5',
+                  style: const TextStyle(color: _muted, fontSize: 11),
+                ),
+              ],
+            ),
+            const SizedBox(height: 4),
+            const Text(
+              'Anexe até 5 fotos em JPG ou PNG (máx. 10 MB por foto).',
+              style: TextStyle(color: _muted, fontSize: 11),
+            ),
+            const SizedBox(height: 10),
+            OutlinedButton.icon(
+              onPressed: _saving || _images.length >= 5 ? null : _pickImages,
+              icon: const Icon(Icons.add_photo_alternate_outlined),
+              label: const Text('Adicionar fotos da galeria'),
+              style: OutlinedButton.styleFrom(
+                foregroundColor: _blue,
+                side: const BorderSide(color: Color(0xFFB7CCF5)),
+                padding: const EdgeInsets.symmetric(vertical: 12),
+              ),
+            ),
+            if (_images.isNotEmpty) ...[
+              const SizedBox(height: 10),
+              SizedBox(
+                height: 94,
+                child: ListView.separated(
+                  scrollDirection: Axis.horizontal,
+                  itemCount: _images.length,
+                  separatorBuilder: (_, __) => const SizedBox(width: 9),
+                  itemBuilder: (context, index) => _SelectedItemImage(
+                    image: _images[index],
+                    onRemove: _saving ? null : () => _removeImage(index),
+                  ),
+                ),
+              ),
+            ],
             if (_error != null) ...[
               const SizedBox(height: 10),
               Text(
@@ -1397,6 +1556,82 @@ class _AddItemSheetState extends State<_AddItemSheet> {
             const SizedBox(height: 20),
           ],
         ),
+      ),
+    );
+  }
+}
+
+
+class _SelectedItemImage extends StatefulWidget {
+  final XFile image;
+  final VoidCallback? onRemove;
+
+  const _SelectedItemImage({required this.image, required this.onRemove});
+
+  @override
+  State<_SelectedItemImage> createState() => _SelectedItemImageState();
+}
+
+class _SelectedItemImageState extends State<_SelectedItemImage> {
+  late Future<Uint8List> _imageBytes;
+
+  @override
+  void initState() {
+    super.initState();
+    _imageBytes = widget.image.readAsBytes();
+  }
+
+  @override
+  void didUpdateWidget(covariant _SelectedItemImage oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.image.path != widget.image.path) {
+      _imageBytes = widget.image.readAsBytes();
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return SizedBox(
+      width: 94,
+      height: 94,
+      child: Stack(
+        clipBehavior: Clip.none,
+        children: [
+          ClipRRect(
+            borderRadius: BorderRadius.circular(12),
+            child: SizedBox.expand(
+              child: FutureBuilder<Uint8List>(
+                future: _imageBytes,
+                builder: (context, snapshot) {
+                  if (snapshot.hasData) {
+                    return Image.memory(snapshot.data!, fit: BoxFit.cover);
+                  }
+                  return Container(
+                    color: const Color(0xFFEAF0F8),
+                    alignment: Alignment.center,
+                    child: const Icon(Icons.image_outlined, color: _muted),
+                  );
+                },
+              ),
+            ),
+          ),
+          Positioned(
+            top: 4,
+            right: 4,
+            child: Material(
+              color: Colors.black.withValues(alpha: 0.65),
+              shape: const CircleBorder(),
+              child: InkWell(
+                customBorder: const CircleBorder(),
+                onTap: widget.onRemove,
+                child: const Padding(
+                  padding: EdgeInsets.all(4),
+                  child: Icon(Icons.close, color: Colors.white, size: 15),
+                ),
+              ),
+            ),
+          ),
+        ],
       ),
     );
   }
