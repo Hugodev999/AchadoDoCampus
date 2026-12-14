@@ -1,65 +1,73 @@
 import 'package:flutter/material.dart';
 
+import 'api_service.dart';
+import 'estruturas/lista_feed.dart';
+import 'found_item_page.dart';
+import 'lost_item_page.dart';
+
 const Color _feedBlue = Color(0xFF2563EB);
 const Color _feedInk = Color(0xFF15233B);
 const Color _feedMuted = Color(0xFF8192AE);
 
 class HomeFeedPage extends StatefulWidget {
   final VoidCallback onPublish;
+  final VoidCallback onProfile;
 
-  const HomeFeedPage({super.key, required this.onPublish});
+  const HomeFeedPage({super.key, required this.onPublish, required this.onProfile});
 
   @override
   State<HomeFeedPage> createState() => _HomeFeedPageState();
 }
 
 class _HomeFeedPageState extends State<HomeFeedPage> {
+  final ApiService _api = ApiService();
   bool _showFoundItems = false;
+  bool _loading = true;
+  String? _error;
+  int _requestId = 0;
+  ListaFeed<_FeedPost> _posts = ListaFeed();
   final Set<String> _savedPosts = {};
 
-  List<_FeedPost> get _posts => _showFoundItems ? _foundPosts : _lostPosts;
-
-  void _showInfoDialog(_FeedPost post) {
-    showDialog<void>(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: const Text('Você tem informações?'),
-        content: Text(
-          'Use o botão Publicar para compartilhar informações sobre '
-          '“${post.title}”.',
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context),
-            child: const Text('Entendi'),
-          ),
-        ],
-      ),
-    );
+  @override
+  void initState() {
+    super.initState();
+    _load(showSpinner: false);
   }
 
-  void _showComments(_FeedPost post) {
-    showModalBottomSheet<void>(
-      context: context,
-      builder: (context) => SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.all(24),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                'Comentários',
-                style: Theme.of(context).textTheme.titleLarge,
-              ),
-              const SizedBox(height: 12),
-              Text('Ainda não há comentários em “${post.title}”.'),
-              const SizedBox(height: 12),
-            ],
-          ),
-        ),
-      ),
-    );
+  Future<void> _load({bool showSpinner = true}) async {
+    final requestId = ++_requestId;
+    if (showSpinner) {
+      setState(() {
+        _loading = true;
+        _error = null;
+      });
+    }
+    try {
+      final items = await _api.fetchItems(
+        tipo: _showFoundItems ? 'ENCONTRADO' : 'PERDIDO',
+      );
+      if (!mounted || requestId != _requestId) return;
+      setState(() {
+        _posts = ListaFeed(items.map(_FeedPost.fromItem));
+        _loading = false;
+        _error = null;
+      });
+    } on ApiException catch (e) {
+      if (!mounted || requestId != _requestId) return;
+      setState(() {
+        _error = e.message;
+        _loading = false;
+      });
+    }
+  }
+
+  void _selectTab(bool showFound) {
+    if (_showFoundItems == showFound) {
+      _load();
+      return;
+    }
+    setState(() => _showFoundItems = showFound);
+    _load();
   }
 
   @override
@@ -68,34 +76,86 @@ class _HomeFeedPageState extends State<HomeFeedPage> {
       children: [
         _buildHeader(),
         _buildCategoryTabs(),
-        Expanded(
-          child: ListView.separated(
-            padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
-            itemCount: _posts.length,
-            separatorBuilder: (context, index) => const SizedBox(height: 16),
-            itemBuilder: (context, index) {
-              final post = _posts[index];
-              final isSaved = _savedPosts.contains(post.title);
-              return _FeedPostCard(
-                post: post,
-                isSaved: isSaved,
-                onInformation: () => _showInfoDialog(post),
-                onComments: () => _showComments(post),
-                onSave: () {
-                  setState(() {
-                    if (isSaved) {
-                      _savedPosts.remove(post.title);
-                    } else {
-                      _savedPosts.add(post.title);
-                    }
-                  });
-                },
-              );
-            },
-          ),
-        ),
+        Expanded(child: _buildBody()),
       ],
     );
+  }
+
+  Widget _buildBody() {
+    if (_loading) {
+      return const Center(child: CircularProgressIndicator());
+    }
+    if (_error != null) {
+      return Center(
+        child: Padding(
+          padding: const EdgeInsets.all(24),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(
+                _error!,
+                textAlign: TextAlign.center,
+                style: const TextStyle(color: _feedMuted),
+              ),
+              const SizedBox(height: 12),
+              OutlinedButton(
+                onPressed: _load,
+                child: const Text('Tentar novamente'),
+              ),
+            ],
+          ),
+        ),
+      );
+    }
+    return RefreshIndicator(
+      onRefresh: () => _load(showSpinner: false),
+      child: _posts.isEmpty
+          ? ListView(
+              physics: const AlwaysScrollableScrollPhysics(),
+              children: const [
+                SizedBox(height: 120),
+                Center(
+                  child: Text(
+                    'Nenhum item publicado ainda.',
+                    style: TextStyle(color: _feedMuted),
+                  ),
+                ),
+              ],
+            )
+          : ListView.separated(
+              physics: const AlwaysScrollableScrollPhysics(),
+              padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
+              itemCount: _posts.length,
+              separatorBuilder: (context, index) => const SizedBox(height: 16),
+              itemBuilder: (context, index) {
+                final post = _posts[index];
+                final isSaved = _savedPosts.contains(post.id);
+                return _FeedPostCard(
+                  post: post,
+                  isSaved: isSaved,
+                  onDetails: () => post.isLost
+                      ? LostItemPage.open(context, post.id)
+                      : FoundItemPage.open(context, post.id),
+                  onSave: () {
+                    setState(() {
+                      if (isSaved) {
+                        _savedPosts.remove(post.id);
+                      } else {
+                        _savedPosts.add(post.id);
+                      }
+                    });
+                  },
+                );
+              },
+            ),
+    );
+  }
+
+  String _initials(String name) {
+    final parts = name.trim().split(RegExp(r'\s+')).where((part) => part.isNotEmpty).toList();
+    if (parts.isEmpty) return 'U';
+    if (parts.length == 1) return parts.first.substring(0, 1).toUpperCase();
+    return '${parts.first.substring(0, 1)}${parts.last.substring(0, 1)}'.toUpperCase();
   }
 
   Widget _buildHeader() {
@@ -104,16 +164,24 @@ class _HomeFeedPageState extends State<HomeFeedPage> {
       padding: const EdgeInsets.fromLTRB(16, 10, 16, 12),
       child: Row(
         children: [
-          const CircleAvatar(
-            radius: 17,
-            backgroundColor: _feedBlue,
-            child: Text(
-              'MC',
-              style: TextStyle(
-                color: Colors.white,
-                fontSize: 11,
-                fontWeight: FontWeight.w700,
-              ),
+          InkWell(
+            onTap: widget.onProfile,
+            borderRadius: BorderRadius.circular(30),
+            child: CircleAvatar(
+              radius: 18,
+              backgroundColor: const Color(0xFFE8F0FF),
+              backgroundImage: _api.profilePhotoPath == null
+                  ? null
+                  : NetworkImage(
+                      _api.imageUrl(_api.profilePhotoPath!),
+                      headers: _api.imageHeaders,
+                    ),
+              child: _api.profilePhotoPath == null
+                  ? Text(
+                      _initials(_api.userName),
+                      style: const TextStyle(color: _feedBlue, fontSize: 11, fontWeight: FontWeight.w800),
+                    )
+                  : null,
             ),
           ),
           const SizedBox(width: 10),
@@ -155,12 +223,12 @@ class _HomeFeedPageState extends State<HomeFeedPage> {
           _FeedTab(
             label: 'Itens perdidos',
             selected: !_showFoundItems,
-            onTap: () => setState(() => _showFoundItems = false),
+            onTap: () => _selectTab(false),
           ),
           _FeedTab(
             label: 'Itens encontrados',
             selected: _showFoundItems,
-            onTap: () => setState(() => _showFoundItems = true),
+            onTap: () => _selectTab(true),
           ),
         ],
       ),
@@ -214,15 +282,13 @@ class _FeedTab extends StatelessWidget {
 class _FeedPostCard extends StatelessWidget {
   final _FeedPost post;
   final bool isSaved;
-  final VoidCallback onInformation;
-  final VoidCallback onComments;
+  final VoidCallback onDetails;
   final VoidCallback onSave;
 
   const _FeedPostCard({
     required this.post,
     required this.isSaved,
-    required this.onInformation,
-    required this.onComments,
+    required this.onDetails,
     required this.onSave,
   });
 
@@ -311,9 +377,11 @@ class _FeedPostCard extends StatelessWidget {
           borderRadius: BorderRadius.circular(13),
           child: SizedBox(
             height: 148,
-            child: post.showBackpack
-                ? const CustomPaint(painter: _BackpackPainter())
-                : _FoundItemIllustration(color: post.illustrationColor),
+            child: post.images.isNotEmpty
+                ? _PostImagesGallery(images: post.images)
+                : post.showBackpack
+                    ? const CustomPaint(painter: _BackpackPainter())
+                    : _FoundItemIllustration(color: post.illustrationColor),
           ),
         ),
         const SizedBox(height: 9),
@@ -346,7 +414,7 @@ class _FeedPostCard extends StatelessWidget {
         SizedBox(
           height: 42,
           child: ElevatedButton(
-            onPressed: onInformation,
+            onPressed: onDetails,
             style: ElevatedButton.styleFrom(
               backgroundColor: _feedBlue,
               foregroundColor: Colors.white,
@@ -356,7 +424,7 @@ class _FeedPostCard extends StatelessWidget {
               ),
             ),
             child: const Text(
-              'Tenho informações',
+              'Ver detalhes',
               style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700),
             ),
           ),
@@ -364,11 +432,6 @@ class _FeedPostCard extends StatelessWidget {
         const SizedBox(height: 8),
         Row(
           children: [
-            _FeedAction(
-              icon: Icons.chat_bubble_outline,
-              label: '${post.commentCount}  Comentar',
-              onTap: onComments,
-            ),
             _FeedAction(
               icon: Icons.ios_share_outlined,
               label: 'Compartilhar',
@@ -532,85 +595,126 @@ class _BackpackPainter extends CustomPainter {
   bool shouldRepaint(covariant _BackpackPainter oldDelegate) => false;
 }
 
+class _PostImagesGallery extends StatefulWidget {
+  final List<String> images;
+
+  const _PostImagesGallery({required this.images});
+
+  @override
+  State<_PostImagesGallery> createState() => _PostImagesGalleryState();
+}
+
+class _PostImagesGalleryState extends State<_PostImagesGallery> {
+  int _currentIndex = 0;
+
+  @override
+  Widget build(BuildContext context) {
+    final api = ApiService();
+    return Stack(
+      fit: StackFit.expand,
+      children: [
+        PageView.builder(
+          itemCount: widget.images.length,
+          onPageChanged: (index) => setState(() => _currentIndex = index),
+          itemBuilder: (context, index) => Image.network(
+            api.imageUrl(widget.images[index]),
+            headers: api.imageHeaders,
+            fit: BoxFit.cover,
+            errorBuilder: (_, __, ___) => Container(
+              color: const Color(0xFFEAF0F8),
+              alignment: Alignment.center,
+              child: const Icon(Icons.broken_image_outlined, color: _feedMuted, size: 32),
+            ),
+            loadingBuilder: (context, child, progress) {
+              if (progress == null) return child;
+              return Container(
+                color: const Color(0xFFEAF0F8),
+                alignment: Alignment.center,
+                child: const SizedBox(
+                  width: 22,
+                  height: 22,
+                  child: CircularProgressIndicator(strokeWidth: 2),
+                ),
+              );
+            },
+          ),
+        ),
+        if (widget.images.length > 1)
+          Positioned(
+            top: 8,
+            right: 8,
+            child: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+              decoration: BoxDecoration(
+                color: Colors.black.withValues(alpha: 0.6),
+                borderRadius: BorderRadius.circular(20),
+              ),
+              child: Text(
+                '${_currentIndex + 1}/${widget.images.length}',
+                style: const TextStyle(color: Colors.white, fontSize: 10, fontWeight: FontWeight.w600),
+              ),
+            ),
+          ),
+      ],
+    );
+  }
+}
+
 class _FeedPost {
+  final String id;
   final String author;
   final String initials;
   final String timeAgo;
   final String title;
   final String location;
   final String description;
-  final int commentCount;
+  final List<String> images;
   final Color avatarColor;
   final bool isLost;
   final bool showBackpack;
   final Color illustrationColor;
 
   const _FeedPost({
+    required this.id,
     required this.author,
     required this.initials,
     required this.timeAgo,
     required this.title,
     required this.location,
     required this.description,
-    required this.commentCount,
+    required this.images,
     required this.avatarColor,
     required this.isLost,
     this.showBackpack = false,
     this.illustrationColor = _feedBlue,
   });
+
+  factory _FeedPost.fromItem(ApiItem item) {
+    return _FeedPost(
+      id: item.id,
+      author: item.autorNome,
+      initials: _initialsOf(item.autorNome),
+      timeAgo: item.timeAgo,
+      title: item.titulo,
+      location: item.local,
+      description: item.descricao,
+      images: item.isLost ? item.imagens : const [],
+      avatarColor: const Color(0xFFDCEAFF),
+      isLost: item.isLost,
+      showBackpack: item.titulo.toLowerCase().contains('mochila'),
+      illustrationColor: item.isLost ? _feedBlue : const Color(0xFF7187A8),
+    );
+  }
 }
 
-const List<_FeedPost> _lostPosts = [
-  _FeedPost(
-    author: 'Marina Costa',
-    initials: 'MC',
-    timeAgo: 'há 2h',
-    title: 'Mochila preta perdida',
-    location: 'Biblioteca Central · Hoje, horário aproximado',
-    description: 'Perdi minha mochila preta na biblioteca central. Tem um adesivo de gatinho na alça.',
-    commentCount: 4,
-    avatarColor: Color(0xFFDCEAFF),
-    isLost: true,
-    showBackpack: true,
-  ),
-  _FeedPost(
-    author: 'Ana Ribeiro',
-    initials: 'AR',
-    timeAgo: 'há 6h',
-    title: 'Caderno de Cálculo III',
-    location: 'Bloco B · Hoje pela manhã',
-    description: 'Perdi meu caderno de capa azul depois da aula. Meu nome está escrito na primeira página.',
-    commentCount: 2,
-    avatarColor: Color(0xFFFFE2E2),
-    isLost: true,
-    illustrationColor: Color(0xFF5479B8),
-  ),
-];
-
-const List<_FeedPost> _foundPosts = [
-  _FeedPost(
-    author: 'Lucas Martins',
-    initials: 'LM',
-    timeAgo: 'há 1h',
-    title: 'Chaves encontradas no RU',
-    location: 'Restaurante Universitário · Hoje',
-    description:
-        'Encontrei um molho de chaves próximo à entrada do restaurante.',
-    commentCount: 1,
-    avatarColor: Color(0xFFE6E2FF),
-    isLost: false,
-    illustrationColor: Color(0xFF7187A8),
-  ),
-  _FeedPost(
-    author: 'Ana Ribeiro',
-    initials: 'AR',
-    timeAgo: 'há 3h',
-    title: 'Caderno encontrado no Bloco B',
-    location: 'Bloco B · Sala 204',
-    description: 'O caderno está guardado na recepção do bloco. Entre em contato para identificar.',
-    commentCount: 0,
-    avatarColor: Color(0xFFFFE2E2),
-    isLost: false,
-    illustrationColor: Color(0xFF5479B8),
-  ),
-];
+String _initialsOf(String name) {
+  final parts = name
+      .trim()
+      .split(RegExp(r'\s+'))
+      .where((part) => part.isNotEmpty)
+      .toList();
+  if (parts.isEmpty) return '?';
+  if (parts.length == 1) return parts.first.substring(0, 1).toUpperCase();
+  return (parts.first.substring(0, 1) + parts.last.substring(0, 1))
+      .toUpperCase();
+}
