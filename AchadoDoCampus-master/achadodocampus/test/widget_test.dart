@@ -6,6 +6,7 @@ import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 
 import 'package:achadodocampus/api_service.dart';
+import 'package:achadodocampus/found_item_page.dart';
 import 'package:achadodocampus/home_page.dart';
 
 Map<String, dynamic> _item(
@@ -22,7 +23,7 @@ Map<String, dynamic> _item(
   'descricao': '',
   'local': local,
   'categoria': categoria,
-  'status': 'ABERTO',
+  'status': tipo == 'ENCONTRADO' ? 'DISPONIVEL' : 'ABERTO',
   'criadoEm': DateTime.now().toUtc().toIso8601String(),
   'comentarios': <dynamic>[],
 };
@@ -187,6 +188,17 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Informe uma descrição.'), findsOneWidget);
     expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('achado anterior ao protocolo mantém o detalhe sem oferecer reivindicação', (tester) async {
+    ApiService().client = MockClient((_) async => _json({
+      ..._allItems[1],
+      'status': 'ABERTO',
+    }));
+    await tester.pumpWidget(const MaterialApp(home: FoundItemPage(itemId: '2')));
+    await tester.pumpAndSettle();
+    expect(find.text('Imagem não divulgada'), findsOneWidget);
+    expect(find.text('Reivindicar item'), findsNothing);
   });
 
   testWidgets('busca consulta a API e mostra só os itens que combinam', (

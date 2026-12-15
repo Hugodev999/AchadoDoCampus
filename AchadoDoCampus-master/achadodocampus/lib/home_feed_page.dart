@@ -324,7 +324,7 @@ class _FeedPostCard extends StatelessWidget {
     final reivindicavel =
         !post.isLost &&
         !ApiService().isEquipe &&
-        (post.item.status == 'DISPONIVEL' || post.item.status == 'ABERTO');
+        post.item.status == 'DISPONIVEL';
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [

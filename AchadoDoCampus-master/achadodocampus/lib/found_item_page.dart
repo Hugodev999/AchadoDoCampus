@@ -43,8 +43,7 @@ class _FoundItemPageState extends State<FoundItemPage> {
     builder: (context, snapshot) {
       final carregando = snapshot.connectionState != ConnectionState.done;
       final item = snapshot.data;
-      final disponivel =
-          item?.status == 'DISPONIVEL' || item?.status == 'ABERTO';
+      final disponivel = item?.status == 'DISPONIVEL';
       return Scaffold(
         backgroundColor: Colors.white,
         appBar: campusHeader(

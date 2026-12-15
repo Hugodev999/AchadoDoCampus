@@ -84,3 +84,8 @@
 
 - Os comentários de perdidos em aberto aceitam respostas de um nível e mostram o total em conversas expansíveis. O compositor acompanha o teclado.
 - O `POST /itens/{id}/comentarios` aceita `respostaA` opcional. A API valida que o comentário principal pertence ao mesmo item. Comentários legados continuam visíveis.
+
+## B5e — Disponibilidade da reivindicação e validação final
+
+- O feed e o detalhe oferecem reivindicação para achados com status `DISPONIVEL`. Achados anteriores ao protocolo continuam consultáveis pela visão pública.
+- Passaram os 15 testes Flutter e os 27 testes da API com MongoDB 8.0. A análise Flutter terminou sem erros ou avisos, com 20 apontamentos informativos.
