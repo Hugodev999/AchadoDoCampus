@@ -14,4 +14,5 @@ public record Comentario(
         String itemId,
         @Indexed String autorId,
         String texto,
-        Instant criadoEm) {}
+        Instant criadoEm,
+        String respostaA) {}

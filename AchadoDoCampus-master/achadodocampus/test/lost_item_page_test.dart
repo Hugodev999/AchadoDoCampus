@@ -64,10 +64,7 @@ void main() {
     await tester.tap(find.text('Tenho informações'));
     await tester.pumpAndSettle();
     expect(
-      tester
-          .widget<EditableText>(find.byType(EditableText))
-          .focusNode
-          .hasFocus,
+      tester.widget<EditableText>(find.byType(EditableText)).focusNode.hasFocus,
       isTrue,
     );
     await tester.enterText(find.byType(TextFormField), 'Vou verificar.');
@@ -80,6 +77,48 @@ void main() {
       isEmpty,
     );
   });
+
+  testWidgets(
+    'expande as respostas e envia uma resposta vinculada ao comentário',
+    (tester) async {
+      Map<String, dynamic>? enviado;
+      ApiService().client = MockClient((request) async {
+        if (request.url.path == _detalhe) return _json(_item('ABERTO'));
+        if (request.url.path == '$_detalhe/correspondencias') return _json([]);
+        expect(request.url.path, _comentarios);
+        if (request.method == 'GET') {
+          return _json([
+            {'id': 'c1', 'autorNome': 'João', 'texto': 'Pergunte na portaria.'},
+            {
+              'id': 'c2',
+              'respostaA': 'c1',
+              'autorNome': 'Ana',
+              'texto': 'A portaria abre às oito.',
+            },
+          ]);
+        }
+        enviado = jsonDecode(request.body) as Map<String, dynamic>;
+        return _json({'id': 'c3', 'autorNome': 'Ana', ...enviado!}, 201);
+      });
+
+      await tester.pumpWidget(
+        const MaterialApp(home: LostItemPage(itemId: _itemId)),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('A portaria abre às oito.'), findsNothing);
+      await tester.tap(find.text('Ver 1 resposta'));
+      await tester.pumpAndSettle();
+      expect(find.text('A portaria abre às oito.'), findsOneWidget);
+      await tester.tap(find.text('Responder'));
+      await tester.pumpAndSettle();
+      expect(find.text('Respondendo a João'), findsOneWidget);
+      await tester.enterText(find.byType(TextFormField), 'Vou passar lá.');
+      await tester.tap(find.byTooltip('Enviar comentário'));
+      await tester.pumpAndSettle();
+      expect(enviado, {'texto': 'Vou passar lá.', 'respostaA': 'c1'});
+      expect(find.text('Vou passar lá.'), findsOneWidget);
+    },
+  );
 
   testWidgets(
     'item resolvido não consulta comentários nem mostra o formulário',

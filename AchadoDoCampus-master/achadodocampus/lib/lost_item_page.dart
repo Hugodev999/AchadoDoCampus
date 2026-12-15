@@ -14,8 +14,8 @@ class _ItemPerdidoRepository {
 
   Future<List<ApiComentario>> listar(String id) => _api.fetchComentarios(id);
 
-  Future<ApiComentario> comentar(String id, String texto) =>
-      _api.criarComentario(id, texto);
+  Future<ApiComentario> comentar(String id, String texto, String? respostaA) =>
+      _api.criarComentario(id, texto, respostaA: respostaA);
 }
 
 class _ItemPerdidoViewModel extends ChangeNotifier {
@@ -89,7 +89,7 @@ class _ItemPerdidoViewModel extends ChangeNotifier {
     }
   }
 
-  Future<bool> comentar(String texto) async {
+  Future<bool> comentar(String texto, {String? respostaA}) async {
     if (enviando ||
         carregandoComentarios ||
         erroComentarios != null ||
@@ -100,7 +100,7 @@ class _ItemPerdidoViewModel extends ChangeNotifier {
     erroEnvio = null;
     notifyListeners();
     try {
-      final novo = await _repository.comentar(id, texto);
+      final novo = await _repository.comentar(id, texto, respostaA);
       if (_descartado) return false;
       comentarios = [...comentarios, novo];
       return true;
@@ -143,7 +143,9 @@ class _LostItemPageState extends State<LostItemPage> {
   final _texto = TextEditingController();
   final _form = GlobalKey<FormState>();
   final _foco = FocusNode();
-  final _fimComentarios = GlobalKey();
+  final _scroll = ScrollController();
+  final Set<String> _respostasAbertas = {};
+  ApiComentario? _respondendo;
   late final _model = _ItemPerdidoViewModel(widget.itemId);
 
   @override
@@ -156,27 +158,35 @@ class _LostItemPageState extends State<LostItemPage> {
   void dispose() {
     _texto.dispose();
     _foco.dispose();
+    _scroll.dispose();
     _model.dispose();
     super.dispose();
   }
 
   Future<void> _enviar() async {
     if (!_form.currentState!.validate()) return;
-    final enviado = await _model.comentar(_texto.text.trim());
+    final pai = _respondendo?.id;
+    final enviado = await _model.comentar(_texto.text.trim(), respostaA: pai);
     if (enviado && mounted) {
       _texto.clear();
-      _mostrarComentarios();
+      if (pai == null) {
+        _mostrarComentarios();
+      } else {
+        setState(() {
+          _respostasAbertas.add(pai);
+          _respondendo = null;
+        });
+      }
     }
   }
 
   void _mostrarComentarios() {
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      final fim = _fimComentarios.currentContext;
-      if (fim != null) {
-        Scrollable.ensureVisible(
-          fim,
+      if (_scroll.hasClients) {
+        _scroll.animateTo(
+          _scroll.position.maxScrollExtent,
           duration: const Duration(milliseconds: 220),
-          alignment: 1,
+          curve: Curves.easeOut,
         );
       }
     });
@@ -208,7 +218,12 @@ class _LostItemPageState extends State<LostItemPage> {
         body: _model.carregandoItem
             ? const Center(child: CircularProgressIndicator())
             : disponivel
-            ? _detalhe(item)
+            ? Column(
+                children: [
+                  Expanded(child: _detalhe(item)),
+                  if (podeComentar) _compositor(),
+                ],
+              )
             : Center(
                 child: Padding(
                   padding: const EdgeInsets.all(16),
@@ -224,7 +239,6 @@ class _LostItemPageState extends State<LostItemPage> {
                   ),
                 ),
               ),
-        bottomNavigationBar: podeComentar ? _compositor() : null,
       );
     },
   );
@@ -233,6 +247,7 @@ class _LostItemPageState extends State<LostItemPage> {
     final local = item.local;
     final data = item.criadoEm.toLocal();
     return ListView(
+      controller: _scroll,
       padding: const EdgeInsets.fromLTRB(16, 10, 16, 16),
       children: [
         if (item.imagens.isNotEmpty) ...[
@@ -340,6 +355,7 @@ class _LostItemPageState extends State<LostItemPage> {
             style: campusPrimaryStyle(),
             onPressed: _comentariosDisponiveis
                 ? () {
+                    setState(() => _respondendo = null);
                     _foco.requestFocus();
                     _mostrarComentarios();
                   }
@@ -376,8 +392,7 @@ class _LostItemPageState extends State<LostItemPage> {
             style: TextStyle(color: campusMuted),
           )
         else
-          for (final comentario in _model.comentarios) _comentario(comentario),
-        SizedBox(key: _fimComentarios),
+          ..._conversas(),
       ],
     );
   }
@@ -424,6 +439,82 @@ class _LostItemPageState extends State<LostItemPage> {
     ),
   );
 
+  List<Widget> _conversas() {
+    final comentarios = _model.comentarios;
+    final idsPrincipais = {
+      for (final comentario in comentarios)
+        if (comentario.respostaA == null && comentario.id != null)
+          comentario.id!,
+    };
+    final respostas = <String, List<ApiComentario>>{};
+    for (final comentario in comentarios) {
+      final pai = comentario.respostaA;
+      if (pai != null && idsPrincipais.contains(pai)) {
+        (respostas[pai] ??= []).add(comentario);
+      }
+    }
+    return [
+      for (final comentario in comentarios)
+        if (!idsPrincipais.contains(comentario.respostaA)) ...[
+          _comentario(comentario),
+          if (comentario.id case final id? when idsPrincipais.contains(id))
+            _acoesComentario(comentario, id, respostas[id] ?? const []),
+        ],
+    ];
+  }
+
+  Widget _acoesComentario(
+    ApiComentario comentario,
+    String id,
+    List<ApiComentario> respostas,
+  ) {
+    final aberto = _respostasAbertas.contains(id);
+    return Padding(
+      padding: const EdgeInsets.only(left: 34, bottom: 8),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Wrap(
+            children: [
+              if (respostas.isNotEmpty)
+                TextButton.icon(
+                  onPressed: () => setState(() {
+                    if (aberto) {
+                      _respostasAbertas.remove(id);
+                    } else {
+                      _respostasAbertas.add(id);
+                    }
+                  }),
+                  icon: Icon(
+                    aberto ? Icons.expand_less : Icons.expand_more,
+                    size: 16,
+                  ),
+                  label: Text(
+                    aberto
+                        ? 'Ocultar respostas'
+                        : respostas.length == 1
+                        ? 'Ver 1 resposta'
+                        : 'Ver ${respostas.length} respostas',
+                  ),
+                ),
+              TextButton(
+                onPressed: _comentariosDisponiveis
+                    ? () {
+                        setState(() => _respondendo = comentario);
+                        _foco.requestFocus();
+                      }
+                    : null,
+                child: const Text('Responder'),
+              ),
+            ],
+          ),
+          if (aberto)
+            for (final resposta in respostas) _comentario(resposta),
+        ],
+      ),
+    );
+  }
+
   Widget _comentario(ApiComentario comentario) => Padding(
     padding: const EdgeInsets.only(bottom: 12),
     child: Row(
@@ -458,8 +549,7 @@ class _LostItemPageState extends State<LostItemPage> {
                     ),
                     if (comentario.criadoEm case final data?)
                       Text(
-                        MaterialLocalizations.of(context)
-                            .formatCompactDate(data.toLocal()),
+                        _tempoComentario(data),
                         style: const TextStyle(
                           color: campusMuted,
                           fontSize: 12,
@@ -480,6 +570,14 @@ class _LostItemPageState extends State<LostItemPage> {
     ),
   );
 
+  String _tempoComentario(DateTime data) {
+    final idade = DateTime.now().difference(data);
+    if (idade.inMinutes < 1) return 'agora';
+    if (idade.inMinutes < 60) return 'há ${idade.inMinutes} min';
+    if (idade.inHours < 24) return 'há ${idade.inHours}h';
+    return MaterialLocalizations.of(context).formatCompactDate(data.toLocal());
+  }
+
   bool get _comentariosDisponiveis =>
       !_model.enviando &&
       !_model.carregandoComentarios &&
@@ -492,6 +590,27 @@ class _LostItemPageState extends State<LostItemPage> {
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
+          if (_respondendo case final comentario?)
+            Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    'Respondendo a ${comentario.autorNome}',
+                    style: const TextStyle(
+                      color: campusMuted,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                ),
+                IconButton(
+                  tooltip: 'Cancelar resposta',
+                  onPressed: _model.enviando
+                      ? null
+                      : () => setState(() => _respondendo = null),
+                  icon: const Icon(Icons.close, size: 18),
+                ),
+              ],
+            ),
           if (_model.erroEnvio case final erro?)
             Text(
               erro,
@@ -518,7 +637,9 @@ class _LostItemPageState extends State<LostItemPage> {
                   maxLines: 3,
                   textCapitalization: TextCapitalization.sentences,
                   decoration: InputDecoration(
-                    hintText: 'Adicionar comentário…',
+                    hintText: _respondendo == null
+                        ? 'Adicionar comentário…'
+                        : 'Adicionar resposta…',
                     filled: true,
                     fillColor: campusSubtle,
                     contentPadding: const EdgeInsets.symmetric(

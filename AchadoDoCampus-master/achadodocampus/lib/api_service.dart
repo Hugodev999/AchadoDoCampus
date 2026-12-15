@@ -97,12 +97,16 @@ class ApiCorrespondencia {
 }
 
 class ApiComentario {
+  final String? id;
+  final String? respostaA;
   final String autorNome;
   final String texto;
   final DateTime? criadoEm;
 
   ApiComentario.fromJson(Map<String, dynamic> json)
-      : autorNome = (json['autorNome'] as String?) ?? 'Anônimo',
+      : id = json['id'] as String?,
+        respostaA = json['respostaA'] as String?,
+        autorNome = (json['autorNome'] as String?) ?? 'Anônimo',
         texto = json['texto'] as String,
         criadoEm = DateTime.tryParse(json['criadoEm'] as String? ?? '');
 }
@@ -626,9 +630,14 @@ class ApiService {
         .toList();
   }
 
-  Future<ApiComentario> criarComentario(String itemId, String texto) async {
+  Future<ApiComentario> criarComentario(
+    String itemId,
+    String texto, {
+    String? respostaA,
+  }) async {
     final response = await _post('/itens/${Uri.encodeComponent(itemId)}/comentarios', {
       'texto': texto,
+      'respostaA': ?respostaA,
     });
     _checkResponse(response, 201, response.statusCode == 409
         ? 'O item foi resolvido e não aceita comentários.'

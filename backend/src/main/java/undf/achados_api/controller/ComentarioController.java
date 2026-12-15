@@ -4,6 +4,7 @@ import java.util.List;
 
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.Pattern;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.oauth2.jwt.Jwt;
@@ -21,7 +22,8 @@ import undf.achados_api.service.ComentarioService;
 @RequestMapping("/itens/{id}/comentarios")
 public class ComentarioController {
 
-    public record NovoComentarioRequest(@NotBlank String texto) {}
+    public record NovoComentarioRequest(@NotBlank String texto,
+            @Pattern(regexp = "\\S{1,128}") String respostaA) {}
 
     private final ComentarioService comentarios;
 
@@ -38,6 +40,6 @@ public class ComentarioController {
     @ResponseStatus(HttpStatus.CREATED)
     public ComentarioResponse criar(@PathVariable String id, @AuthenticationPrincipal Jwt jwt,
             @Valid @RequestBody NovoComentarioRequest req) {
-        return comentarios.criar(id, jwt.getSubject(), req.texto());
+        return comentarios.criar(id, jwt.getSubject(), req.texto(), req.respostaA());
     }
 }

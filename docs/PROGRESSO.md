@@ -79,3 +79,8 @@
 - O perfil tem visão geral das publicações, abas Meus itens e Itens salvos, acesso ao dashboard e edição separada. A reivindicação aprovada exibe protocolo, foto autorizada e ações de confirmação.
 - A API consulta publicações próprias pelo usuário autenticado, persiste salvos por conta e permite que o autor marque um perdido como resolvido. Achados seguem o fluxo de entrega da equipe e a visão pública continua a omitir dados privados.
 - Passaram os 8 testes Flutter de navegação e os 26 testes da API com MongoDB 8.0, incluindo isolamento de salvos e permissão para resolver um perdido.
+
+## B5d — Respostas em comentários
+
+- Os comentários de perdidos em aberto aceitam respostas de um nível e mostram o total em conversas expansíveis. O compositor acompanha o teclado.
+- O `POST /itens/{id}/comentarios` aceita `respostaA` opcional. A API valida que o comentário principal pertence ao mesmo item. Comentários legados continuam visíveis.
