@@ -67,3 +67,9 @@
 
 - O feed de encontrados e o detalhe mostram o aviso de sigilo. O detalhe exibe protocolo, situação, dados aproximados e orientação, com a ação de reivindicar fixa para achados disponíveis.
 - O formulário abre em uma tela própria e mantém a validação e o envio pela API existente. Os 11 testes Flutter passaram.
+
+## B5b — Tenho informações e correspondência
+
+- O detalhe de perdido reúne dados da publicação e comentários. “Tenho informações” abre o compositor fixo e continua enviando pelo endpoint de comentários.
+- `GET /itens/{id}/correspondencias` sugere um achado disponível da mesma categoria, priorizando o mesmo local. A janela de sete dias para cada lado usa a data de publicação e pode ser ajustada em `app.correspondencias.janela-dias`. A resposta usa apenas identificador, local público e indicação de mesmo local.
+- Os dois testes do detalhe Flutter e 17 testes da API passaram. Sete testes da API exigiam o replica set de teste e foram pulados nessa execução.

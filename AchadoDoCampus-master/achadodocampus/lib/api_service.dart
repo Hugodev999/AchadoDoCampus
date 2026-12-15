@@ -76,6 +76,17 @@ class ApiItem {
 }
 
 
+class ApiCorrespondencia {
+  final String id;
+  final String local;
+  final bool mesmoLocal;
+
+  ApiCorrespondencia.fromJson(Map<String, dynamic> json)
+      : id = json['id'] as String,
+        local = (json['local'] as String?) ?? '',
+        mesmoLocal = json['mesmoLocal'] == true;
+}
+
 class ApiComentario {
   final String autorNome;
   final String texto;
@@ -557,6 +568,14 @@ class ApiService {
     final response = await _get('/itens/${Uri.encodeComponent(id)}');
     _checkResponse(response, 200, 'Não foi possível carregar o item.');
     return ApiItem.fromJson(_decode(response) as Map<String, dynamic>);
+  }
+
+  Future<List<ApiCorrespondencia>> fetchCorrespondencias(String itemId) async {
+    final response = await _get('/itens/${Uri.encodeComponent(itemId)}/correspondencias');
+    _checkResponse(response, 200, 'Não foi possível carregar correspondências.');
+    return (_decode(response) as List<dynamic>)
+        .map((json) => ApiCorrespondencia.fromJson(json as Map<String, dynamic>))
+        .toList();
   }
 
   Future<List<ApiComentario>> fetchComentarios(String itemId) async {

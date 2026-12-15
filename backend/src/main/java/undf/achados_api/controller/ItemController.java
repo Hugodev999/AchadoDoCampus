@@ -22,10 +22,12 @@ import org.springframework.web.server.ResponseStatusException;
 
 
 import jakarta.validation.Valid;
+import undf.achados_api.dto.CorrespondenciaResponse;
 import undf.achados_api.model.Item;
 import undf.achados_api.model.Tipo;
 import undf.achados_api.repository.ItemRepository;
 import undf.achados_api.service.ItemCadastroService;
+import undf.achados_api.service.CorrespondenciaService;
 
 @RestController
 @RequestMapping("/itens")
@@ -33,10 +35,13 @@ public class ItemController {
 
     private final ItemRepository repository;
     private final ItemCadastroService cadastro;
+    private final CorrespondenciaService correspondencias;
 
-    public ItemController(ItemRepository repository, ItemCadastroService cadastro) {
+    public ItemController(ItemRepository repository, ItemCadastroService cadastro,
+            CorrespondenciaService correspondencias) {
         this.repository = repository;
         this.cadastro = cadastro;
+        this.correspondencias = correspondencias;
     }
 
     @GetMapping
@@ -58,6 +63,11 @@ public class ItemController {
     @GetMapping("/{id}/completo")
     public ItemCompletoResponse completo(@PathVariable String id) {
         return ItemCompletoResponse.from(buscarItem(id));
+    }
+
+    @GetMapping("/{id}/correspondencias")
+    public List<CorrespondenciaResponse> correspondencias(@PathVariable String id) {
+        return correspondencias.sugerir(buscarItem(id));
     }
 
     @GetMapping("/estatisticas")

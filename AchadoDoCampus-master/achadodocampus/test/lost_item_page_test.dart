@@ -35,6 +35,11 @@ void main() {
     Map<String, dynamic>? enviado;
     ApiService().client = MockClient((request) async {
       if (request.url.path == _detalhe) return _json(_item('ABERTO'));
+      if (request.url.path == '$_detalhe/correspondencias') {
+        return _json([
+          {'id': 'achado-1', 'local': 'Bloco D', 'mesmoLocal': false},
+        ]);
+      }
       expect(request.url.path, _comentarios);
       if (request.method == 'GET') {
         return _json([
@@ -51,13 +56,22 @@ void main() {
     );
     await tester.pumpAndSettle();
     expect(find.text('Mochila perdida'), findsOneWidget);
-    expect(find.text('Local: Biblioteca'), findsOneWidget);
-    expect(find.text('Status: Aberto'), findsOneWidget);
+    expect(find.text('Biblioteca'), findsOneWidget);
+    expect(find.text('Perdido'), findsOneWidget);
+    expect(find.text('Possível correspondência'), findsOneWidget);
     expect(find.text('Pergunte na portaria.'), findsOneWidget);
 
+    await tester.tap(find.text('Tenho informações'));
+    await tester.pumpAndSettle();
+    expect(
+      tester
+          .widget<EditableText>(find.byType(EditableText))
+          .focusNode
+          .hasFocus,
+      isTrue,
+    );
     await tester.enterText(find.byType(TextFormField), 'Vou verificar.');
-    await tester.ensureVisible(find.text('Comentar'));
-    await tester.tap(find.text('Comentar'));
+    await tester.tap(find.byTooltip('Enviar comentário'));
     await tester.pumpAndSettle();
     expect(enviado, {'texto': 'Vou verificar.'});
     expect(find.text('Vou verificar.'), findsOneWidget);
@@ -79,7 +93,7 @@ void main() {
         const MaterialApp(home: LostItemPage(itemId: _itemId)),
       );
       await tester.pumpAndSettle();
-      expect(find.text('Status: Resolvido'), findsOneWidget);
+      expect(find.text('Resolvido'), findsOneWidget);
       expect(
         find.text('Comentários indisponíveis para itens resolvidos.'),
         findsOneWidget,

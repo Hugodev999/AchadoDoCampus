@@ -19,7 +19,7 @@ public final class ItemConsultas {
     private ItemConsultas() {}
 
     /** Minúsculas e sem acentos: "Cálculo" e "calculo" passam a ser iguais. */
-    static String normalizar(String texto) {
+    public static String normalizar(String texto) {
         if (texto == null) {
             return "";
         }
