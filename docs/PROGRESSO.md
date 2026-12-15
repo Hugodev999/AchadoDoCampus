@@ -62,3 +62,8 @@
 - Novos comentários ficam na coleção `comentarios`, vinculados ao item e ao autor do JWT. A leitura de um perdido em aberto inclui os comentários antigos que estavam no item. A exclusão de conta também remove os comentários vinculados ao autor e aos itens removidos.
 - O detalhe do perdido fica acessível pelo feed, pela busca e pelos itens recentes. Mostra a foto disponível, título, descrição, local, autor, status e a área de comentários para itens em aberto.
 - Passaram 23 testes da API com MongoDB 8.0 e 11 testes Flutter. A análise Flutter terminou sem erros ou avisos, com 19 apontamentos informativos.
+
+## B5a — Achado público e formulário de reivindicação
+
+- O feed de encontrados e o detalhe mostram o aviso de sigilo. O detalhe exibe protocolo, situação, dados aproximados e orientação, com a ação de reivindicar fixa para achados disponíveis.
+- O formulário abre em uma tela própria e mantém a validação e o envio pela API existente. Os 11 testes Flutter passaram.

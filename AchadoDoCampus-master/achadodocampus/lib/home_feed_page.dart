@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import 'api_service.dart';
+import 'campus_widgets.dart';
 import 'estruturas/lista_feed.dart';
 import 'found_item_page.dart';
 import 'lost_item_page.dart';
@@ -13,7 +14,11 @@ class HomeFeedPage extends StatefulWidget {
   final VoidCallback onPublish;
   final VoidCallback onProfile;
 
-  const HomeFeedPage({super.key, required this.onPublish, required this.onProfile});
+  const HomeFeedPage({
+    super.key,
+    required this.onPublish,
+    required this.onProfile,
+  });
 
   @override
   State<HomeFeedPage> createState() => _HomeFeedPageState();
@@ -152,10 +157,15 @@ class _HomeFeedPageState extends State<HomeFeedPage> {
   }
 
   String _initials(String name) {
-    final parts = name.trim().split(RegExp(r'\s+')).where((part) => part.isNotEmpty).toList();
+    final parts = name
+        .trim()
+        .split(RegExp(r'\s+'))
+        .where((part) => part.isNotEmpty)
+        .toList();
     if (parts.isEmpty) return 'U';
     if (parts.length == 1) return parts.first.substring(0, 1).toUpperCase();
-    return '${parts.first.substring(0, 1)}${parts.last.substring(0, 1)}'.toUpperCase();
+    return '${parts.first.substring(0, 1)}${parts.last.substring(0, 1)}'
+        .toUpperCase();
   }
 
   Widget _buildHeader() {
@@ -179,7 +189,11 @@ class _HomeFeedPageState extends State<HomeFeedPage> {
               child: _api.profilePhotoPath == null
                   ? Text(
                       _initials(_api.userName),
-                      style: const TextStyle(color: _feedBlue, fontSize: 11, fontWeight: FontWeight.w800),
+                      style: const TextStyle(
+                        color: _feedBlue,
+                        fontSize: 11,
+                        fontWeight: FontWeight.w800,
+                      ),
                     )
                   : null,
             ),
@@ -332,119 +346,135 @@ class _FeedPostCard extends StatelessWidget {
                 ),
               ),
             ),
-            const Icon(Icons.more_horiz, color: _feedMuted),
           ],
         ),
-        const SizedBox(height: 9),
-        Row(
-          children: [
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
-              decoration: BoxDecoration(
-                color: post.isLost
-                    ? const Color(0xFFFFEEEE)
-                    : const Color(0xFFE8F7EF),
-                borderRadius: BorderRadius.circular(20),
+        Padding(
+          padding: EdgeInsets.only(left: post.isLost ? 0 : 43),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              const SizedBox(height: 9),
+              Row(
+                children: [
+                  Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 9,
+                      vertical: 4,
+                    ),
+                    decoration: BoxDecoration(
+                      color: post.isLost
+                          ? const Color(0xFFFFEEEE)
+                          : const Color(0xFFE8F7EF),
+                      borderRadius: BorderRadius.circular(20),
+                    ),
+                    child: Text(
+                      post.isLost ? 'Perdido' : 'Encontrado',
+                      style: TextStyle(
+                        color: post.isLost
+                            ? const Color(0xFFE34D59)
+                            : const Color(0xFF21875A),
+                        fontSize: 10,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      post.title,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        color: _feedInk,
+                        fontSize: 14,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                  ),
+                ],
               ),
-              child: Text(
-                post.isLost ? 'Perdido' : 'Encontrado',
-                style: TextStyle(
-                  color: post.isLost
-                      ? const Color(0xFFE34D59)
-                      : const Color(0xFF21875A),
-                  fontSize: 10,
-                  fontWeight: FontWeight.w600,
+              const SizedBox(height: 9),
+              if (!post.isLost)
+                const FoundImageNotice(compact: true)
+              else
+                ClipRRect(
+                  borderRadius: BorderRadius.circular(13),
+                  child: SizedBox(
+                    height: 148,
+                    child: post.images.isNotEmpty
+                        ? _PostImagesGallery(images: post.images)
+                        : post.showBackpack
+                        ? const CustomPaint(painter: _BackpackPainter())
+                        : _FoundItemIllustration(color: post.illustrationColor),
+                  ),
                 ),
+              const SizedBox(height: 9),
+              Row(
+                children: [
+                  const Icon(Icons.place, size: 14, color: _feedMuted),
+                  const SizedBox(width: 4),
+                  Expanded(
+                    child: Text(
+                      post.location,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(color: _feedMuted, fontSize: 11),
+                    ),
+                  ),
+                ],
               ),
-            ),
-            const SizedBox(width: 8),
-            Expanded(
-              child: Text(
-                post.title,
-                maxLines: 1,
+              const SizedBox(height: 6),
+              Text(
+                post.description,
+                maxLines: 2,
                 overflow: TextOverflow.ellipsis,
                 style: const TextStyle(
-                  color: _feedInk,
-                  fontSize: 14,
-                  fontWeight: FontWeight.w700,
+                  color: Color(0xFF536681),
+                  fontSize: 12,
+                  height: 1.4,
                 ),
               ),
-            ),
-          ],
-        ),
-        const SizedBox(height: 9),
-        ClipRRect(
-          borderRadius: BorderRadius.circular(13),
-          child: SizedBox(
-            height: 148,
-            child: post.images.isNotEmpty
-                ? _PostImagesGallery(images: post.images)
-                : post.showBackpack
-                    ? const CustomPaint(painter: _BackpackPainter())
-                    : _FoundItemIllustration(color: post.illustrationColor),
-          ),
-        ),
-        const SizedBox(height: 9),
-        Row(
-          children: [
-            const Icon(Icons.place, size: 14, color: _feedMuted),
-            const SizedBox(width: 4),
-            Expanded(
-              child: Text(
-                post.location,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: const TextStyle(color: _feedMuted, fontSize: 11),
+              const SizedBox(height: 9),
+              SizedBox(
+                height: 42,
+                child: ElevatedButton(
+                  onPressed: onDetails,
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: _feedBlue,
+                    foregroundColor: Colors.white,
+                    elevation: 0,
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(11),
+                    ),
+                  ),
+                  child: Text(
+                    post.isLost ? 'Ver detalhes' : 'Reivindicar',
+                    style: const TextStyle(
+                      fontSize: 12,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                ),
               ),
-            ),
-          ],
-        ),
-        const SizedBox(height: 6),
-        Text(
-          post.description,
-          maxLines: 2,
-          overflow: TextOverflow.ellipsis,
-          style: const TextStyle(
-            color: Color(0xFF536681),
-            fontSize: 12,
-            height: 1.4,
-          ),
-        ),
-        const SizedBox(height: 9),
-        SizedBox(
-          height: 42,
-          child: ElevatedButton(
-            onPressed: onDetails,
-            style: ElevatedButton.styleFrom(
-              backgroundColor: _feedBlue,
-              foregroundColor: Colors.white,
-              elevation: 0,
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(11),
+              const SizedBox(height: 8),
+              Row(
+                children: [
+                  _FeedAction(
+                    icon: Icons.ios_share_outlined,
+                    label: 'Compartilhar',
+                    onTap: () {},
+                  ),
+                  _FeedAction(
+                    icon: isSaved ? Icons.bookmark : Icons.bookmark_border,
+                    label: isSaved ? 'Salvo' : 'Salvar',
+                    onTap: onSave,
+                  ),
+                ],
               ),
-            ),
-            child: const Text(
-              'Ver detalhes',
-              style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700),
-            ),
+              const SizedBox(height: 8),
+            ],
           ),
         ),
-        const SizedBox(height: 8),
-        Row(
-          children: [
-            _FeedAction(
-              icon: Icons.ios_share_outlined,
-              label: 'Compartilhar',
-              onTap: () {},
-            ),
-            _FeedAction(
-              icon: isSaved ? Icons.bookmark : Icons.bookmark_border,
-              label: isSaved ? 'Salvo' : 'Salvar',
-              onTap: onSave,
-            ),
-          ],
-        ),
-        const SizedBox(height: 8),
         const Divider(height: 1, color: Color(0xFFF0F3F8)),
       ],
     );
@@ -623,7 +653,11 @@ class _PostImagesGalleryState extends State<_PostImagesGallery> {
             errorBuilder: (_, __, ___) => Container(
               color: const Color(0xFFEAF0F8),
               alignment: Alignment.center,
-              child: const Icon(Icons.broken_image_outlined, color: _feedMuted, size: 32),
+              child: const Icon(
+                Icons.broken_image_outlined,
+                color: _feedMuted,
+                size: 32,
+              ),
             ),
             loadingBuilder: (context, child, progress) {
               if (progress == null) return child;
@@ -651,7 +685,11 @@ class _PostImagesGalleryState extends State<_PostImagesGallery> {
               ),
               child: Text(
                 '${_currentIndex + 1}/${widget.images.length}',
-                style: const TextStyle(color: Colors.white, fontSize: 10, fontWeight: FontWeight.w600),
+                style: const TextStyle(
+                  color: Colors.white,
+                  fontSize: 10,
+                  fontWeight: FontWeight.w600,
+                ),
               ),
             ),
           ),

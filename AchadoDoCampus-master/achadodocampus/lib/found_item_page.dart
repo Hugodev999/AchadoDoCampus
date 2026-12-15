@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import 'api_service.dart';
+import 'campus_widgets.dart';
 import 'reivindicacoes_repository.dart';
 
 String formatarDataAchado(DateTime data) {
@@ -25,12 +26,9 @@ class _FoundItemPageState extends State<FoundItemPage> {
   final _api = ApiService();
   late Future<ApiItem> _item = _api.fetchItem(widget.itemId);
 
-  Future<void> _reivindicar() async {
-    final enviado = await showModalBottomSheet<bool>(
-      context: context,
-      isScrollControlled: true,
-      useSafeArea: true,
-      builder: (_) => _ReivindicacaoSheet(itemId: widget.itemId),
+  Future<void> _reivindicar(ApiItem item) async {
+    final enviado = await Navigator.of(context).push<bool>(
+      MaterialPageRoute(builder: (_) => _ReivindicacaoPage(item: item)),
     );
     if (enviado == true && mounted) {
       ScaffoldMessenger.of(context).showSnackBar(
@@ -40,80 +38,158 @@ class _FoundItemPageState extends State<FoundItemPage> {
   }
 
   @override
-  Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(title: const Text('Detalhe do achado')),
-    body: FutureBuilder<ApiItem>(
-      future: _item,
-      builder: (context, snapshot) {
-        if (snapshot.connectionState != ConnectionState.done) {
-          return const Center(child: CircularProgressIndicator());
-        }
-        final item = snapshot.data;
-        if (item == null) {
-          return Center(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Text(snapshot.error?.toString() ?? 'Achado indisponível.'),
-                TextButton(
-                  onPressed: () =>
-                      setState(() => _item = _api.fetchItem(widget.itemId)),
-                  child: const Text('Tentar novamente'),
+  Widget build(BuildContext context) => FutureBuilder<ApiItem>(
+    future: _item,
+    builder: (context, snapshot) {
+      final carregando = snapshot.connectionState != ConnectionState.done;
+      final item = snapshot.data;
+      final disponivel =
+          item?.status == 'DISPONIVEL' || item?.status == 'ABERTO';
+      return Scaffold(
+        backgroundColor: Colors.white,
+        appBar: campusHeader(
+          context,
+          'Item encontrado',
+          subtitle: 'Sob custódia da UnDF',
+        ),
+        body: carregando
+            ? const Center(child: CircularProgressIndicator())
+            : item == null || item.isLost
+            ? Center(
+                child: Padding(
+                  padding: const EdgeInsets.all(16),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(
+                        snapshot.error?.toString() ?? 'Achado indisponível.',
+                      ),
+                      TextButton(
+                        onPressed: () => setState(
+                          () => _item = _api.fetchItem(widget.itemId),
+                        ),
+                        child: const Text('Tentar novamente'),
+                      ),
+                    ],
+                  ),
                 ),
-              ],
+              )
+            : _detalhe(item),
+        bottomNavigationBar:
+            !carregando &&
+                item != null &&
+                !item.isLost &&
+                !_api.isEquipe &&
+                disponivel
+            ? campusFooter(
+                FilledButton(
+                  style: campusPrimaryStyle(),
+                  onPressed: () => _reivindicar(item),
+                  child: const Text('Reivindicar item'),
+                ),
+              )
+            : null,
+      );
+    },
+  );
+
+  Widget _detalhe(ApiItem item) => ListView(
+    padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
+    children: [
+      const FoundImageNotice(),
+      const SizedBox(height: 18),
+      Wrap(
+        spacing: 8,
+        runSpacing: 6,
+        children: [
+          CampusBadge(switch (item.status) {
+            'RESERVADO' => 'Reservado',
+            'RESOLVIDO' => 'Resolvido',
+            _ => 'Encontrado',
+          }),
+          if (item.protocolo case final protocolo?)
+            CampusBadge(
+              'Protocolo #$protocolo',
+              foreground: campusMuted,
+              background: campusSubtle,
             ),
-          );
-        }
-        return ListView(
-          padding: const EdgeInsets.all(20),
-          children: [
-            if (item.protocolo case final protocolo?)
-              Text(protocolo, style: Theme.of(context).textTheme.labelLarge),
-            Text(item.titulo, style: Theme.of(context).textTheme.headlineSmall),
-            if (item.descricao.isNotEmpty) ...[
-              const SizedBox(height: 8),
-              Text(item.descricao),
-            ],
-            const SizedBox(height: 16),
-            _informacao(Icons.category_outlined, 'Categoria', item.categoria),
-            _informacao(Icons.place_outlined, 'Local', item.local),
-            _informacao(
-              Icons.event_outlined,
-              'Data',
-              formatarDataAchado(item.criadoEm.toLocal()),
-            ),
-            _informacao(Icons.person_outline, 'Responsável', item.autorNome),
-            if (!_api.isEquipe) ...[
-              const SizedBox(height: 16),
-              FilledButton(
-                onPressed: _reivindicar,
-                child: const Text('Reivindicar item'),
-              ),
-            ],
-          ],
-        );
-      },
+        ],
+      ),
+      const SizedBox(height: 12),
+      Text(
+        item.titulo,
+        style: const TextStyle(
+          color: campusInk,
+          fontSize: 22,
+          fontWeight: FontWeight.w800,
+        ),
+      ),
+      if (item.descricao.isNotEmpty) ...[
+        const SizedBox(height: 6),
+        Text(
+          item.descricao,
+          style: const TextStyle(color: campusMuted, height: 1.55),
+        ),
+      ],
+      const SizedBox(height: 18),
+      _informacao('Categoria', item.categoria),
+      _informacao('Local aproximado', item.local),
+      _informacao(
+        'Data aproximada',
+        formatarDataAchado(item.criadoEm.toLocal()),
+      ),
+      _informacao('Responsável', item.autorNome),
+      const Divider(height: 30, color: campusSubtle),
+      const Text(
+        'Como funciona a reivindicação?',
+        style: TextStyle(color: campusInk, fontWeight: FontWeight.w700),
+      ),
+      const SizedBox(height: 8),
+      const Text(
+        'Você deverá informar características que não aparecem nesta página. A equipe da universidade analisará os dados antes de liberar o item.',
+        style: TextStyle(color: campusMuted, height: 1.55),
+      ),
+    ],
+  );
+
+  Widget _informacao(String label, String valor) => Container(
+    margin: const EdgeInsets.only(bottom: 9),
+    padding: const EdgeInsets.all(12),
+    decoration: BoxDecoration(
+      color: campusSubtle,
+      borderRadius: BorderRadius.circular(12),
+    ),
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          label,
+          style: const TextStyle(
+            color: campusMuted,
+            fontSize: 12,
+            fontWeight: FontWeight.w600,
+          ),
+        ),
+        const SizedBox(height: 4),
+        Text(
+          valor.isEmpty ? 'Não informado' : valor,
+          style: const TextStyle(color: campusInk, fontWeight: FontWeight.w600),
+        ),
+      ],
     ),
   );
-
-  Widget _informacao(IconData icone, String label, String valor) => ListTile(
-    contentPadding: EdgeInsets.zero,
-    leading: Icon(icone),
-    title: Text(label),
-    subtitle: Text(valor),
-  );
 }
 
-class _ReivindicacaoSheet extends StatefulWidget {
-  final String itemId;
+class _ReivindicacaoPage extends StatefulWidget {
+  final ApiItem item;
 
-  const _ReivindicacaoSheet({required this.itemId});
+  const _ReivindicacaoPage({required this.item});
 
   @override
-  State<_ReivindicacaoSheet> createState() => _ReivindicacaoSheetState();
+  State<_ReivindicacaoPage> createState() => _ReivindicacaoPageState();
 }
 
-class _ReivindicacaoSheetState extends State<_ReivindicacaoSheet> {
+class _ReivindicacaoPageState extends State<_ReivindicacaoPage> {
   final _repository = ReivindicacoesRepository();
   final _form = GlobalKey<FormState>();
   final _descricao = TextEditingController();
@@ -161,7 +237,7 @@ class _ReivindicacaoSheetState extends State<_ReivindicacaoSheet> {
     });
     try {
       await _repository.criar(
-        itemId: widget.itemId,
+        itemId: widget.item.id,
         descricao: _descricao.text.trim(),
         local: _local.text.trim(),
         data: data,
@@ -179,82 +255,103 @@ class _ReivindicacaoSheetState extends State<_ReivindicacaoSheet> {
   }
 
   @override
-  Widget build(BuildContext context) => SafeArea(
-    child: SingleChildScrollView(
-      padding: EdgeInsets.fromLTRB(
-        20,
-        24,
-        20,
-        20 + MediaQuery.viewInsetsOf(context).bottom,
+  Widget build(BuildContext context) => Scaffold(
+    backgroundColor: Colors.white,
+    appBar: campusHeader(
+      context,
+      'Reivindicar item',
+      subtitle: widget.item.titulo,
+    ),
+    body: Form(
+      key: _form,
+      child: ListView(
+        padding: const EdgeInsets.all(16),
+        children: [
+          const Text(
+            'Descreva características que ajudem a Central de Achados a identificar o seu item.',
+            style: TextStyle(color: campusMuted, height: 1.5),
+          ),
+          const SizedBox(height: 16),
+          TextFormField(
+            controller: _descricao,
+            enabled: !_enviando,
+            maxLength: 280,
+            maxLines: 4,
+            textCapitalization: TextCapitalization.sentences,
+            decoration: _campo('Descreva o seu item').copyWith(
+              hintText: 'Ex.: marca, cor ou sinais particulares',
+              alignLabelWithHint: true,
+            ),
+            validator: (valor) {
+              final descricao = valor?.trim() ?? '';
+              if (descricao.isEmpty) return 'Informe uma descrição.';
+              if (descricao.length > 280) return 'Use até 280 caracteres.';
+              return null;
+            },
+          ),
+          const SizedBox(height: 12),
+          TextFormField(
+            controller: _local,
+            enabled: !_enviando,
+            textCapitalization: TextCapitalization.sentences,
+            decoration: _campo('Onde você perdeu o item?'),
+            validator: (valor) =>
+                (valor?.trim().isEmpty ?? true) ? 'Informe o local.' : null,
+          ),
+          const SizedBox(height: 12),
+          OutlinedButton.icon(
+            onPressed: _enviando ? null : _escolherData,
+            icon: const Icon(Icons.event_outlined),
+            label: Text(
+              _data == null
+                  ? 'Selecionar data aproximada'
+                  : 'Data aproximada: ${formatarDataAchado(_data!)}',
+            ),
+          ),
+          CheckboxListTile(
+            contentPadding: EdgeInsets.zero,
+            controlAffinity: ListTileControlAffinity.leading,
+            activeColor: campusBlue,
+            value: _declaracao,
+            onChanged: _enviando
+                ? null
+                : (valor) => setState(() => _declaracao = valor ?? false),
+            title: const Text('Declaro que as informações são verdadeiras.'),
+          ),
+        ],
       ),
-      child: Form(
-        key: _form,
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Text(
-              'Reivindicar item',
-              style: Theme.of(context).textTheme.titleLarge,
-            ),
-            const SizedBox(height: 16),
-            TextFormField(
-              controller: _descricao,
-              enabled: !_enviando,
-              maxLength: 280,
-              maxLines: 3,
-              decoration: const InputDecoration(
-                labelText: 'Descreva o seu item',
-                border: OutlineInputBorder(),
-              ),
-              validator: (valor) {
-                final descricao = valor?.trim() ?? '';
-                if (descricao.isEmpty) return 'Informe uma descrição.';
-                if (descricao.length > 280) return 'Use até 280 caracteres.';
-                return null;
-              },
-            ),
-            const SizedBox(height: 8),
-            TextFormField(
-              controller: _local,
-              enabled: !_enviando,
-              decoration: const InputDecoration(
-                labelText: 'Onde você perdeu o item?',
-                border: OutlineInputBorder(),
-              ),
-              validator: (valor) =>
-                  (valor?.trim().isEmpty ?? true) ? 'Informe o local.' : null,
-            ),
-            const SizedBox(height: 10),
-            OutlinedButton.icon(
-              onPressed: _enviando ? null : _escolherData,
-              icon: const Icon(Icons.event_outlined),
-              label: Text(
-                _data == null
-                    ? 'Selecionar data aproximada'
-                    : 'Data aproximada: ${formatarDataAchado(_data!)}',
-              ),
-            ),
-            CheckboxListTile(
-              contentPadding: EdgeInsets.zero,
-              value: _declaracao,
-              onChanged: _enviando
-                  ? null
-                  : (valor) => setState(() => _declaracao = valor ?? false),
-              title: const Text('Declaro que as informações são verdadeiras.'),
-            ),
-            if (_erro != null)
-              Text(
-                _erro!,
+    ),
+    bottomNavigationBar: campusFooter(
+      Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          if (_erro case final erro?)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 8),
+              child: Text(
+                erro,
                 style: TextStyle(color: Theme.of(context).colorScheme.error),
               ),
-            FilledButton(
-              onPressed: _enviando ? null : _enviar,
-              child: Text(_enviando ? 'Enviando...' : 'Enviar reivindicação'),
             ),
-          ],
-        ),
+          FilledButton(
+            style: campusPrimaryStyle(),
+            onPressed: _enviando ? null : _enviar,
+            child: Text(_enviando ? 'Enviando...' : 'Enviar reivindicação'),
+          ),
+        ],
       ),
+    ),
+  );
+
+  InputDecoration _campo(String label) => InputDecoration(
+    labelText: label,
+    filled: true,
+    fillColor: campusSubtle,
+    border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+    enabledBorder: OutlineInputBorder(
+      borderRadius: BorderRadius.circular(12),
+      borderSide: BorderSide.none,
     ),
   );
 }
