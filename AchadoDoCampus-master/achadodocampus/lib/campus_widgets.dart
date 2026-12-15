@@ -6,37 +6,41 @@ const campusMuted = Color(0xFF526681);
 const campusSubtle = Color(0xFFF5F7F9);
 const campusInfo = Color(0xFFEDF5FF);
 
-AppBar campusHeader(BuildContext context, String title, {String? subtitle}) =>
-    AppBar(
-      backgroundColor: Colors.white,
-      surfaceTintColor: Colors.white,
-      toolbarHeight: 64,
-      leading: IconButton(
-        tooltip: MaterialLocalizations.of(context).backButtonTooltip,
-        style: IconButton.styleFrom(backgroundColor: campusSubtle),
-        onPressed: () => Navigator.maybePop(context),
-        icon: const Icon(Icons.chevron_left, color: campusInk),
+AppBar campusHeader(
+  BuildContext context,
+  String title, {
+  String? subtitle,
+  VoidCallback? onBack,
+}) => AppBar(
+  backgroundColor: Colors.white,
+  surfaceTintColor: Colors.white,
+  toolbarHeight: 64,
+  leading: IconButton(
+    tooltip: MaterialLocalizations.of(context).backButtonTooltip,
+    style: IconButton.styleFrom(backgroundColor: campusSubtle),
+    onPressed: onBack ?? () => Navigator.maybePop(context),
+    icon: const Icon(Icons.chevron_left, color: campusInk),
+  ),
+  titleSpacing: 8,
+  title: Column(
+    crossAxisAlignment: CrossAxisAlignment.start,
+    children: [
+      Text(
+        title,
+        style: const TextStyle(
+          color: campusInk,
+          fontSize: 18,
+          fontWeight: FontWeight.w700,
+        ),
       ),
-      titleSpacing: 8,
-      title: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(
-            title,
-            style: const TextStyle(
-              color: campusInk,
-              fontSize: 18,
-              fontWeight: FontWeight.w700,
-            ),
-          ),
-          if (subtitle != null)
-            Text(
-              subtitle,
-              style: const TextStyle(color: campusMuted, fontSize: 12),
-            ),
-        ],
-      ),
-    );
+      if (subtitle != null)
+        Text(
+          subtitle,
+          style: const TextStyle(color: campusMuted, fontSize: 12),
+        ),
+    ],
+  ),
+);
 
 ButtonStyle campusPrimaryStyle() => FilledButton.styleFrom(
   backgroundColor: campusBlue,

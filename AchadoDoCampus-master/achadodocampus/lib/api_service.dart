@@ -76,6 +76,15 @@ class ApiItem {
 }
 
 
+class ApiItemMeu {
+  final ApiItem item;
+  final bool temCorrespondencia;
+
+  ApiItemMeu.fromJson(Map<String, dynamic> json)
+      : item = ApiItem.fromJson(json['item'] as Map<String, dynamic>),
+        temCorrespondencia = json['temCorrespondencia'] == true;
+}
+
 class ApiCorrespondencia {
   final String id;
   final String local;
@@ -568,6 +577,35 @@ class ApiService {
     final response = await _get('/itens/${Uri.encodeComponent(id)}');
     _checkResponse(response, 200, 'Não foi possível carregar o item.');
     return ApiItem.fromJson(_decode(response) as Map<String, dynamic>);
+  }
+
+  Future<List<ApiItemMeu>> fetchMeusItens() async {
+    final response = await _get('/itens/meus');
+    _checkResponse(response, 200, 'Não foi possível carregar seus itens.');
+    return (_decode(response) as List<dynamic>)
+        .map((json) => ApiItemMeu.fromJson(json as Map<String, dynamic>))
+        .toList();
+  }
+
+  Future<List<ApiItem>> fetchItensSalvos() async {
+    final response = await _get('/itens/salvos');
+    _checkResponse(response, 200, 'Não foi possível carregar os itens salvos.');
+    return (_decode(response) as List<dynamic>)
+        .map((json) => ApiItem.fromJson(json as Map<String, dynamic>))
+        .toList();
+  }
+
+  Future<void> alterarItemSalvo(String id, {required bool salvar}) async {
+    final uri = Uri.parse('$baseUrl/itens/${Uri.encodeComponent(id)}/salvo');
+    final response = await _send(() => salvar
+        ? _client.put(uri, headers: _headers)
+        : _client.delete(uri, headers: _headers));
+    _checkResponse(response, 204, 'Não foi possível alterar o item salvo.');
+  }
+
+  Future<void> resolverPerdido(String id) async {
+    final response = await _post('/itens/${Uri.encodeComponent(id)}/resolver', {});
+    _checkResponse(response, 200, 'Não foi possível resolver o item.');
   }
 
   Future<List<ApiCorrespondencia>> fetchCorrespondencias(String itemId) async {

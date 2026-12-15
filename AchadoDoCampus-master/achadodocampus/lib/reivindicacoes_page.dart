@@ -3,6 +3,7 @@ import 'dart:typed_data';
 import 'package:flutter/material.dart';
 
 import 'api_service.dart';
+import 'campus_widgets.dart';
 import 'found_item_page.dart';
 import 'reivindicacoes_repository.dart';
 
@@ -89,8 +90,13 @@ class _ReivindicacoesViewModel extends ChangeNotifier {
 
 class ReivindicacoesSection extends StatefulWidget {
   final bool equipe;
+  final bool noPerfil;
 
-  const ReivindicacoesSection({super.key, this.equipe = false});
+  const ReivindicacoesSection({
+    super.key,
+    this.equipe = false,
+    this.noPerfil = false,
+  });
 
   @override
   State<ReivindicacoesSection> createState() => _ReivindicacoesSectionState();
@@ -125,9 +131,8 @@ class _ReivindicacoesSectionState extends State<ReivindicacoesSection> {
       if (mounted &&
           acao == AcaoReivindicacao.entregar &&
           atualizado?.status == 'CONCLUIDA') {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Entrega registrada.')),
-        );
+        ScaffoldMessenger.of(context)
+            .showSnackBar(const SnackBar(content: Text('Entrega registrada.')));
       }
     } on ApiException catch (erro) {
       if (!mounted) return;
@@ -161,32 +166,38 @@ class _ReivindicacoesSectionState extends State<ReivindicacoesSection> {
                   p.status == 'EM_ANALISE' ||
                   p.status == 'PROPRIEDADE_CONFIRMADA',
             )
-          : _model.pedidos;
+          : [
+              ..._model.pedidos.where((p) => p.status == 'APROVADA'),
+              ..._model.pedidos.where((p) => p.status != 'APROVADA'),
+            ];
       return Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Row(
-            children: [
-              Expanded(
-                child: Text(
-                  widget.equipe ? 'Análise e entrega' : 'Minhas reivindicações',
-                  style: Theme.of(context).textTheme.titleMedium,
+          if (!widget.noPerfil || _model.erro != null)
+            Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    widget.equipe
+                        ? 'Análise e entrega'
+                        : 'Minhas reivindicações',
+                    style: Theme.of(context).textTheme.titleMedium,
+                  ),
                 ),
-              ),
-              IconButton(
-                tooltip: 'Atualizar reivindicações',
-                onPressed: _model.carregando || _model.atualizando.isNotEmpty
-                    ? null
-                    : _model.carregar,
-                icon: const Icon(Icons.refresh),
-              ),
-            ],
-          ),
+                IconButton(
+                  tooltip: 'Atualizar reivindicações',
+                  onPressed: _model.carregando || _model.atualizando.isNotEmpty
+                      ? null
+                      : _model.carregar,
+                  icon: const Icon(Icons.refresh),
+                ),
+              ],
+            ),
           if (_model.carregando)
             const Center(child: CircularProgressIndicator())
           else if (_model.erro case final erro?)
             Text(erro)
-          else if (pedidos.isEmpty)
+          else if (pedidos.isEmpty && !widget.noPerfil)
             Text(
               widget.equipe
                   ? 'Nenhuma reivindicação aguardando ação.'
@@ -201,6 +212,9 @@ class _ReivindicacoesSectionState extends State<ReivindicacoesSection> {
 
   Widget _cartao(ApiReivindicacao pedido) {
     final atualizando = _model.atualizando.contains(pedido.id);
+    if (!widget.equipe && pedido.status == 'APROVADA') {
+      return _cartaoAprovado(pedido, atualizando);
+    }
     final status = switch (pedido.status) {
       'EM_ANALISE' => 'Em análise',
       'APROVADA' => 'Aprovada',
@@ -252,45 +266,123 @@ class _ReivindicacoesSectionState extends State<ReivindicacoesSection> {
                     : () => _executar(pedido, AcaoReivindicacao.entregar),
                 child: const Text('Registrar entrega'),
               ),
-            if (!widget.equipe && pedido.status == 'APROVADA') ...[
-              _FotoReivindicacao(
-                key: ValueKey(pedido.id),
-                carregar: () => _model.foto(pedido.id),
-              ),
-              const SizedBox(height: 8),
-              Text(
-                'Este item é seu?',
-                style: Theme.of(context).textTheme.titleSmall,
-              ),
-              Wrap(
-                spacing: 8,
-                children: [
-                  FilledButton(
-                    onPressed: atualizando
-                        ? null
-                        : () => _executar(pedido, AcaoReivindicacao.confirmar),
-                    child: const Text('Sim, é meu item'),
-                  ),
-                  OutlinedButton(
-                    onPressed: atualizando
-                        ? null
-                        : () => _executar(pedido, AcaoReivindicacao.negar),
-                    child: const Text('Não é meu item'),
-                  ),
-                ],
-              ),
-            ],
           ],
         ),
       ),
     );
   }
+
+  Widget _cartaoAprovado(ApiReivindicacao pedido, bool atualizando) =>
+      Container(
+        key: ValueKey(pedido.id),
+        margin: const EdgeInsets.only(bottom: 12),
+        padding: const EdgeInsets.all(15),
+        decoration: BoxDecoration(
+          color: const Color(0xFFF0FCF6),
+          borderRadius: BorderRadius.circular(16),
+          border: Border.all(color: const Color(0xFFB7F3D9)),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            _CabecalhoAprovado(itemId: pedido.itemId),
+            const SizedBox(height: 12),
+            _FotoReivindicacao(carregar: () => _model.foto(pedido.id)),
+            const SizedBox(height: 14),
+            const Text(
+              'Este item é seu?',
+              style: TextStyle(color: campusInk, fontWeight: FontWeight.w800),
+            ),
+            const SizedBox(height: 6),
+            const Text(
+              'Confirme se este é o item que você perdeu. Depois da confirmação, apresente o protocolo e um documento com foto na Central de Achados UnDF.',
+              style: TextStyle(color: campusMuted, height: 1.5),
+            ),
+            const SizedBox(height: 14),
+            FilledButton(
+              style: campusPrimaryStyle(),
+              onPressed: atualizando
+                  ? null
+                  : () => _executar(pedido, AcaoReivindicacao.confirmar),
+              child: const Text('Sim, é meu item'),
+            ),
+            const SizedBox(height: 7),
+            OutlinedButton(
+              style: OutlinedButton.styleFrom(
+                backgroundColor: Colors.white,
+                foregroundColor: campusInk,
+                minimumSize: const Size(0, 48),
+                side: const BorderSide(color: Color(0xFFD9E4ED)),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(12),
+                ),
+              ),
+              onPressed: atualizando
+                  ? null
+                  : () => _executar(pedido, AcaoReivindicacao.negar),
+              child: const Text('Não é meu item'),
+            ),
+          ],
+        ),
+      );
+}
+
+class _CabecalhoAprovado extends StatefulWidget {
+  final String itemId;
+
+  const _CabecalhoAprovado({required this.itemId});
+
+  @override
+  State<_CabecalhoAprovado> createState() => _CabecalhoAprovadoState();
+}
+
+class _CabecalhoAprovadoState extends State<_CabecalhoAprovado> {
+  late final _item = ApiService().fetchItem(widget.itemId);
+
+  @override
+  Widget build(BuildContext context) => FutureBuilder<ApiItem>(
+    future: _item,
+    builder: (context, snapshot) {
+      final item = snapshot.data;
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Wrap(
+            spacing: 7,
+            runSpacing: 5,
+            children: [
+              const CampusBadge(
+                'Reivindicação aprovada',
+                foreground: Colors.white,
+                background: Color(0xFF087D56),
+              ),
+              if (item?.protocolo case final protocolo?)
+                CampusBadge(
+                  'Protocolo #$protocolo',
+                  foreground: campusMuted,
+                  background: Colors.white,
+                ),
+            ],
+          ),
+          const SizedBox(height: 12),
+          Text(
+            item?.titulo ?? 'Item encontrado',
+            style: const TextStyle(
+              color: campusInk,
+              fontSize: 18,
+              fontWeight: FontWeight.w800,
+            ),
+          ),
+        ],
+      );
+    },
+  );
 }
 
 class _FotoReivindicacao extends StatefulWidget {
   final Future<Uint8List?> Function() carregar;
 
-  const _FotoReivindicacao({super.key, required this.carregar});
+  const _FotoReivindicacao({required this.carregar});
 
   @override
   State<_FotoReivindicacao> createState() => _FotoReivindicacaoState();
@@ -316,14 +408,27 @@ class _FotoReivindicacaoState extends State<_FotoReivindicacao> {
       if (foto == null) {
         return const Text('Este achado não tem foto cadastrada.');
       }
-      return Image.memory(
-        foto,
-        height: 200,
-        width: double.infinity,
-        fit: BoxFit.contain,
-        semanticLabel: 'Foto do achado',
-        errorBuilder: (_, _, _) =>
-            const Text('Não foi possível exibir a foto do achado.'),
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          ClipRRect(
+            borderRadius: BorderRadius.circular(14),
+            child: Image.memory(
+              foto,
+              height: 166,
+              width: double.infinity,
+              fit: BoxFit.contain,
+              semanticLabel: 'Foto do achado',
+              errorBuilder: (_, _, _) =>
+                  const Text('Não foi possível exibir a foto do achado.'),
+            ),
+          ),
+          const SizedBox(height: 5),
+          const Text(
+            'Foto registrada pela Central de Achados',
+            style: TextStyle(color: campusMuted, fontSize: 11),
+          ),
+        ],
       );
     },
   );

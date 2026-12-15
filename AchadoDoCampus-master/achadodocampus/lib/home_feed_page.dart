@@ -1,9 +1,11 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import 'api_service.dart';
 import 'campus_widgets.dart';
 import 'estruturas/lista_feed.dart';
 import 'found_item_page.dart';
+import 'itens_perfil_repository.dart';
 import 'lost_item_page.dart';
 
 const Color _feedBlue = Color(0xFF2563EB);
@@ -11,14 +13,10 @@ const Color _feedInk = Color(0xFF15233B);
 const Color _feedMuted = Color(0xFF8192AE);
 
 class HomeFeedPage extends StatefulWidget {
-  final VoidCallback onPublish;
+  final ItensPerfilViewModel itens;
   final VoidCallback onProfile;
 
-  const HomeFeedPage({
-    super.key,
-    required this.onPublish,
-    required this.onProfile,
-  });
+  const HomeFeedPage({super.key, required this.itens, required this.onProfile});
 
   @override
   State<HomeFeedPage> createState() => _HomeFeedPageState();
@@ -31,7 +29,6 @@ class _HomeFeedPageState extends State<HomeFeedPage> {
   String? _error;
   int _requestId = 0;
   ListaFeed<_FeedPost> _posts = ListaFeed();
-  final Set<String> _savedPosts = {};
 
   @override
   void initState() {
@@ -81,7 +78,12 @@ class _HomeFeedPageState extends State<HomeFeedPage> {
       children: [
         _buildHeader(),
         _buildCategoryTabs(),
-        Expanded(child: _buildBody()),
+        Expanded(
+          child: ListenableBuilder(
+            listenable: widget.itens,
+            builder: (_, _) => _buildBody(),
+          ),
+        ),
       ],
     );
   }
@@ -113,7 +115,12 @@ class _HomeFeedPageState extends State<HomeFeedPage> {
       );
     }
     return RefreshIndicator(
-      onRefresh: () => _load(showSpinner: false),
+      onRefresh: () async {
+        await Future.wait([
+          _load(showSpinner: false),
+          widget.itens.carregarSalvos(),
+        ]);
+      },
       child: _posts.isEmpty
           ? ListView(
               physics: const AlwaysScrollableScrollPhysics(),
@@ -134,26 +141,32 @@ class _HomeFeedPageState extends State<HomeFeedPage> {
               separatorBuilder: (context, index) => const SizedBox(height: 16),
               itemBuilder: (context, index) {
                 final post = _posts[index];
-                final isSaved = _savedPosts.contains(post.id);
                 return _FeedPostCard(
                   post: post,
-                  isSaved: isSaved,
+                  isSaved: widget.itens.estaSalvo(post.id),
                   onDetails: () => post.isLost
                       ? LostItemPage.open(context, post.id)
                       : FoundItemPage.open(context, post.id),
-                  onSave: () {
-                    setState(() {
-                      if (isSaved) {
-                        _savedPosts.remove(post.id);
-                      } else {
-                        _savedPosts.add(post.id);
-                      }
-                    });
-                  },
+                  onSave:
+                      widget.itens.carregandoSalvos ||
+                          widget.itens.alterandoSalvos.contains(post.id)
+                      ? null
+                      : () => _alternarSalvo(post.item),
                 );
               },
             ),
     );
+  }
+
+  Future<void> _alternarSalvo(ApiItem item) async {
+    try {
+      await widget.itens.alternarSalvo(item);
+    } on ApiException catch (erro) {
+      if (mounted) {
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text(erro.message)));
+      }
+    }
   }
 
   String _initials(String name) {
@@ -200,26 +213,25 @@ class _HomeFeedPageState extends State<HomeFeedPage> {
           ),
           const SizedBox(width: 10),
           const Expanded(
-            child: Text(
-              'Achados do Campus',
-              textAlign: TextAlign.center,
-              style: TextStyle(
-                color: _feedInk,
-                fontSize: 16,
-                fontWeight: FontWeight.w700,
-              ),
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                Icon(Icons.school_outlined, color: _feedBlue, size: 23),
+                SizedBox(width: 8),
+                Flexible(
+                  child: Text(
+                    'Achados do Campus',
+                    style: TextStyle(
+                      color: _feedInk,
+                      fontSize: 16,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                ),
+              ],
             ),
           ),
-          SizedBox(
-            width: 40,
-            child: IconButton(
-              padding: EdgeInsets.zero,
-              constraints: const BoxConstraints.tightFor(width: 36, height: 36),
-              tooltip: 'Publicar item',
-              onPressed: widget.onPublish,
-              icon: const Icon(Icons.add_circle_outline, color: _feedBlue),
-            ),
-          ),
+          const SizedBox(width: 36),
         ],
       ),
     );
@@ -297,7 +309,7 @@ class _FeedPostCard extends StatelessWidget {
   final _FeedPost post;
   final bool isSaved;
   final VoidCallback onDetails;
-  final VoidCallback onSave;
+  final VoidCallback? onSave;
 
   const _FeedPostCard({
     required this.post,
@@ -308,6 +320,11 @@ class _FeedPostCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final resolvido = post.item.status == 'RESOLVIDO';
+    final reivindicavel =
+        !post.isLost &&
+        !ApiService().isEquipe &&
+        (post.item.status == 'DISPONIVEL' || post.item.status == 'ABERTO');
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -356,28 +373,20 @@ class _FeedPostCard extends StatelessWidget {
               const SizedBox(height: 9),
               Row(
                 children: [
-                  Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 9,
-                      vertical: 4,
+                  if (resolvido)
+                    const CampusBadge('Resolvido')
+                  else if (post.isLost)
+                    const CampusBadge(
+                      'Perdido',
+                      foreground: Color(0xFFB91C1C),
+                      background: Color(0xFFFFEEEE),
+                    )
+                  else
+                    CampusBadge(
+                      post.item.status == 'RESERVADO'
+                          ? 'Reservado'
+                          : 'Encontrado',
                     ),
-                    decoration: BoxDecoration(
-                      color: post.isLost
-                          ? const Color(0xFFFFEEEE)
-                          : const Color(0xFFE8F7EF),
-                      borderRadius: BorderRadius.circular(20),
-                    ),
-                    child: Text(
-                      post.isLost ? 'Perdido' : 'Encontrado',
-                      style: TextStyle(
-                        color: post.isLost
-                            ? const Color(0xFFE34D59)
-                            : const Color(0xFF21875A),
-                        fontSize: 10,
-                        fontWeight: FontWeight.w600,
-                      ),
-                    ),
-                  ),
                   const SizedBox(width: 8),
                   Expanded(
                     child: Text(
@@ -448,7 +457,7 @@ class _FeedPostCard extends StatelessWidget {
                     ),
                   ),
                   child: Text(
-                    post.isLost ? 'Ver detalhes' : 'Reivindicar',
+                    reivindicavel ? 'Reivindicar' : 'Ver detalhes',
                     style: const TextStyle(
                       fontSize: 12,
                       fontWeight: FontWeight.w700,
@@ -462,7 +471,23 @@ class _FeedPostCard extends StatelessWidget {
                   _FeedAction(
                     icon: Icons.ios_share_outlined,
                     label: 'Compartilhar',
-                    onTap: () {},
+                    onTap: () async {
+                      final resumo = [
+                        post.title,
+                        if (post.location.isNotEmpty) post.location,
+                        if (post.item.protocolo case final protocolo?)
+                          'Protocolo #$protocolo',
+                        'Achados do Campus · UnDF',
+                      ].join('\n');
+                      await Clipboard.setData(ClipboardData(text: resumo));
+                      if (context.mounted) {
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          const SnackBar(
+                            content: Text('Resumo copiado para compartilhar.'),
+                          ),
+                        );
+                      }
+                    },
                   ),
                   _FeedAction(
                     icon: isSaved ? Icons.bookmark : Icons.bookmark_border,
@@ -484,7 +509,7 @@ class _FeedPostCard extends StatelessWidget {
 class _FeedAction extends StatelessWidget {
   final IconData icon;
   final String label;
-  final VoidCallback onTap;
+  final VoidCallback? onTap;
 
   const _FeedAction({
     required this.icon,
@@ -699,6 +724,7 @@ class _PostImagesGalleryState extends State<_PostImagesGallery> {
 }
 
 class _FeedPost {
+  final ApiItem item;
   final String id;
   final String author;
   final String initials;
@@ -713,6 +739,7 @@ class _FeedPost {
   final Color illustrationColor;
 
   const _FeedPost({
+    required this.item,
     required this.id,
     required this.author,
     required this.initials,
@@ -729,6 +756,7 @@ class _FeedPost {
 
   factory _FeedPost.fromItem(ApiItem item) {
     return _FeedPost(
+      item: item,
       id: item.id,
       author: item.autorNome,
       initials: _initialsOf(item.autorNome),

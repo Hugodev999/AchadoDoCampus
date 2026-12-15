@@ -73,3 +73,9 @@
 - O detalhe de perdido reúne dados da publicação e comentários. “Tenho informações” abre o compositor fixo e continua enviando pelo endpoint de comentários.
 - `GET /itens/{id}/correspondencias` sugere um achado disponível da mesma categoria, priorizando o mesmo local. A janela de sete dias para cada lado usa a data de publicação e pode ser ajustada em `app.correspondencias.janela-dias`. A resposta usa apenas identificador, local público e indicação de mesmo local.
 - Os dois testes do detalhe Flutter e 17 testes da API passaram. Sete testes da API exigiam o replica set de teste e foram pulados nessa execução.
+
+## B5c — Perfil, meus itens e salvos
+
+- O perfil tem visão geral das publicações, abas Meus itens e Itens salvos, acesso ao dashboard e edição separada. A reivindicação aprovada exibe protocolo, foto autorizada e ações de confirmação.
+- A API consulta publicações próprias pelo usuário autenticado, persiste salvos por conta e permite que o autor marque um perdido como resolvido. Achados seguem o fluxo de entrega da equipe e a visão pública continua a omitir dados privados.
+- Passaram os 8 testes Flutter de navegação e os 26 testes da API com MongoDB 8.0, incluindo isolamento de salvos e permissão para resolver um perdido.
