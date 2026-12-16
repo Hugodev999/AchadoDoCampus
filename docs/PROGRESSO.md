@@ -62,3 +62,35 @@
 - Novos comentários ficam na coleção `comentarios`, vinculados ao item e ao autor do JWT. A leitura de um perdido em aberto inclui os comentários antigos que estavam no item. A exclusão de conta também remove os comentários vinculados ao autor e aos itens removidos.
 - O detalhe do perdido fica acessível pelo feed, pela busca e pelos itens recentes. Mostra a foto disponível, título, descrição, local, autor, status e a área de comentários para itens em aberto.
 - Passaram 23 testes da API com MongoDB 8.0 e 11 testes Flutter. A análise Flutter terminou sem erros ou avisos, com 19 apontamentos informativos.
+
+## B5a — Achado público e formulário de reivindicação
+
+- O feed de encontrados e o detalhe mostram o aviso de sigilo. O detalhe exibe protocolo, situação, dados aproximados e orientação, com a ação de reivindicar fixa para achados disponíveis.
+- O formulário abre em uma tela própria e mantém a validação e o envio pela API existente. Os 11 testes Flutter passaram.
+
+## B5b — Tenho informações e correspondência
+
+- O detalhe de perdido reúne dados da publicação e comentários. “Tenho informações” abre o compositor fixo e continua enviando pelo endpoint de comentários.
+- `GET /itens/{id}/correspondencias` sugere um achado disponível da mesma categoria, priorizando o mesmo local. A janela de sete dias para cada lado usa a data de publicação e pode ser ajustada em `app.correspondencias.janela-dias`. A resposta usa apenas identificador, local público e indicação de mesmo local.
+- Os dois testes do detalhe Flutter e 17 testes da API passaram. Sete testes da API exigiam o replica set de teste e foram pulados nessa execução.
+
+## B5c — Perfil, meus itens e salvos
+
+- O perfil tem visão geral das publicações, abas Meus itens e Itens salvos, acesso ao dashboard e edição separada. A reivindicação aprovada exibe protocolo, foto autorizada e ações de confirmação.
+- A API consulta publicações próprias pelo usuário autenticado, persiste salvos por conta e permite que o autor marque um perdido como resolvido. Achados seguem o fluxo de entrega da equipe e a visão pública continua a omitir dados privados.
+- Passaram os 8 testes Flutter de navegação e os 26 testes da API com MongoDB 8.0, incluindo isolamento de salvos e permissão para resolver um perdido.
+
+## B5d — Respostas em comentários
+
+- Os comentários de perdidos em aberto aceitam respostas de um nível e mostram o total em conversas expansíveis. O compositor acompanha o teclado.
+- O `POST /itens/{id}/comentarios` aceita `respostaA` opcional. A API valida que o comentário principal pertence ao mesmo item. Comentários legados continuam visíveis.
+
+## B5e — Disponibilidade da reivindicação e validação final
+
+- O feed e o detalhe oferecem reivindicação para achados com status `DISPONIVEL`. Achados anteriores ao protocolo continuam consultáveis pela visão pública.
+- Passaram os 15 testes Flutter e os 27 testes da API com MongoDB 8.0. A análise Flutter terminou sem erros ou avisos, com 20 apontamentos informativos.
+
+## Apresentação final (15/12/2026)
+
+- [Seis slides e notas](https://chatgpt.com/space/page_572c3d95d3408191aaa946b97360f0c2) conferidos com o app e a API em `16ead9d`. Incluem sugestão de achado, comentários, perfil e fluxo de reserva e entrega.
+- O cadastro valida formato e unicidade do e-mail, sem restringir o domínio. O painel calcula a razão entre registros de achados e de perdidos, não a proporção de devoluções.

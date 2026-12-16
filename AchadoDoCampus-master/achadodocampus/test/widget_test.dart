@@ -6,6 +6,7 @@ import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 
 import 'package:achadodocampus/api_service.dart';
+import 'package:achadodocampus/found_item_page.dart';
 import 'package:achadodocampus/home_page.dart';
 
 Map<String, dynamic> _item(
@@ -22,7 +23,7 @@ Map<String, dynamic> _item(
   'descricao': '',
   'local': local,
   'categoria': categoria,
-  'status': 'ABERTO',
+  'status': tipo == 'ENCONTRADO' ? 'DISPONIVEL' : 'ABERTO',
   'criadoEm': DateTime.now().toUtc().toIso8601String(),
   'comentarios': <dynamic>[],
 };
@@ -65,6 +66,7 @@ MockClient _fakeBackend(
   Object stats = _stats,
   bool itemsFail = false,
 }) {
+  final salvos = <String>{};
   final notifications = <Map<String, dynamic>>[
     {
       'id': 'n1',
@@ -80,6 +82,25 @@ MockClient _fakeBackend(
   ];
   return MockClient((request) async {
     requests.add(request.url);
+    if (request.url.path == '/usuarios/me') {
+      return _json({'id': 'u1', 'nome': 'Ana Souza', 'email': 'ana@example.test'});
+    }
+    if (request.url.path == '/reivindicacoes/minhas') return _json([]);
+    if (request.url.path == '/itens/meus') {
+      return _json([
+        {'item': _allItems.first, 'temCorrespondencia': true},
+      ]);
+    }
+    if (request.url.path == '/itens/salvos') {
+      return _json(_allItems.where((item) => salvos.contains(item['id'])).toList());
+    }
+    if (request.url.path.endsWith('/salvo')) {
+      final id = request.url.pathSegments[1];
+      if (request.method == 'PUT') salvos.add(id);
+      if (request.method == 'DELETE') salvos.remove(id);
+      return http.Response('', 204);
+    }
+    if (request.url.path == '/itens/2') return _json(_allItems[1]);
     if (request.url.path == '/notificacoes' && request.method == 'GET') {
       return _json(notifications);
     }
@@ -125,6 +146,61 @@ Future<void> _openHome(WidgetTester tester) async {
 }
 
 void main() {
+  testWidgets('perfil reúne itens próprios, salvos e edição', (tester) async {
+    final requests = <Uri>[];
+    ApiService().client = _fakeBackend(requests);
+    await _openHome(tester);
+
+    await tester.tap(find.text('Salvar').first);
+    await tester.pumpAndSettle();
+    expect(find.text('Salvo'), findsOneWidget);
+    await tester.tap(find.byType(CircleAvatar).first);
+    await tester.pumpAndSettle();
+    expect(find.text('Visão geral dos meus itens'), findsOneWidget);
+    expect(find.text('iPhone 14 Preto'), findsOneWidget);
+    expect(find.text('Possível correspondência'), findsOneWidget);
+
+    await tester.tap(find.text('Itens salvos'));
+    await tester.pumpAndSettle();
+    expect(find.text('iPhone 14 Preto'), findsOneWidget);
+    await tester.tap(find.byTooltip('Remover dos salvos'));
+    await tester.pumpAndSettle();
+    expect(find.text('Você ainda não salvou itens.'), findsOneWidget);
+    await tester.tap(find.text('Editar'));
+    await tester.pumpAndSettle();
+    expect(find.text('Dados pessoais'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('achado mantém aviso de sigilo e abre formulário dedicado', (tester) async {
+    ApiService().client = _fakeBackend([]);
+    await _openHome(tester);
+    await tester.tap(find.text('Itens encontrados'));
+    await tester.pumpAndSettle();
+    expect(find.text('Imagem não divulgada'), findsOneWidget);
+    await tester.tap(find.text('Reivindicar'));
+    await tester.pumpAndSettle();
+    expect(find.text('Sob custódia da UnDF'), findsOneWidget);
+    await tester.tap(find.text('Reivindicar item'));
+    await tester.pumpAndSettle();
+    expect(find.text('Descreva o seu item'), findsOneWidget);
+    await tester.tap(find.text('Enviar reivindicação'));
+    await tester.pumpAndSettle();
+    expect(find.text('Informe uma descrição.'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('achado anterior ao protocolo mantém o detalhe sem oferecer reivindicação', (tester) async {
+    ApiService().client = MockClient((_) async => _json({
+      ..._allItems[1],
+      'status': 'ABERTO',
+    }));
+    await tester.pumpWidget(const MaterialApp(home: FoundItemPage(itemId: '2')));
+    await tester.pumpAndSettle();
+    expect(find.text('Imagem não divulgada'), findsOneWidget);
+    expect(find.text('Reivindicar item'), findsNothing);
+  });
+
   testWidgets('busca consulta a API e mostra só os itens que combinam', (
     tester,
   ) async {

@@ -44,7 +44,7 @@ public class ComentarioService {
         }
         return Stream.concat(
                 item.comentarios().stream().map(legado -> new ComentarioResponse(
-                        null, itemId, null, legado.autorNome(), legado.texto(), legado.criadoEm())),
+                        null, itemId, null, legado.autorNome(), legado.texto(), legado.criadoEm(), null)),
                 atuais.stream().map(comentario -> ComentarioResponse.from(comentario,
                         nomes.getOrDefault(comentario.autorId(), "Conta excluída"))))
                 .sorted(Comparator.comparing(ComentarioResponse::criadoEm,
@@ -52,11 +52,18 @@ public class ComentarioService {
                 .toList();
     }
 
-    public ComentarioResponse criar(String itemId, String autorId, String texto) {
+    public ComentarioResponse criar(String itemId, String autorId, String texto, String respostaA) {
         perdidoAberto(itemId);
         Usuario autor = usuarios.findById(autorId).orElseThrow(() ->
                 new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Conta não encontrada."));
-        Comentario salvo = comentarios.insert(new Comentario(null, itemId, autorId, texto.strip(), Instant.now()));
+        if (respostaA != null) {
+            comentarios.findById(respostaA)
+                    .filter(pai -> pai.itemId().equals(itemId) && pai.respostaA() == null)
+                    .orElseThrow(() -> new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                            "Selecione um comentário deste item para responder."));
+        }
+        Comentario salvo = comentarios.insert(
+                new Comentario(null, itemId, autorId, texto.strip(), Instant.now(), respostaA));
         return ComentarioResponse.from(salvo, autor.nome());
     }
 

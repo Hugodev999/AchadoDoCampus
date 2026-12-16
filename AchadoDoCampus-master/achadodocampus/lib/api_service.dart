@@ -76,13 +76,37 @@ class ApiItem {
 }
 
 
+class ApiItemMeu {
+  final ApiItem item;
+  final bool temCorrespondencia;
+
+  ApiItemMeu.fromJson(Map<String, dynamic> json)
+      : item = ApiItem.fromJson(json['item'] as Map<String, dynamic>),
+        temCorrespondencia = json['temCorrespondencia'] == true;
+}
+
+class ApiCorrespondencia {
+  final String id;
+  final String local;
+  final bool mesmoLocal;
+
+  ApiCorrespondencia.fromJson(Map<String, dynamic> json)
+      : id = json['id'] as String,
+        local = (json['local'] as String?) ?? '',
+        mesmoLocal = json['mesmoLocal'] == true;
+}
+
 class ApiComentario {
+  final String? id;
+  final String? respostaA;
   final String autorNome;
   final String texto;
   final DateTime? criadoEm;
 
   ApiComentario.fromJson(Map<String, dynamic> json)
-      : autorNome = (json['autorNome'] as String?) ?? 'Anônimo',
+      : id = json['id'] as String?,
+        respostaA = json['respostaA'] as String?,
+        autorNome = (json['autorNome'] as String?) ?? 'Anônimo',
         texto = json['texto'] as String,
         criadoEm = DateTime.tryParse(json['criadoEm'] as String? ?? '');
 }
@@ -559,6 +583,43 @@ class ApiService {
     return ApiItem.fromJson(_decode(response) as Map<String, dynamic>);
   }
 
+  Future<List<ApiItemMeu>> fetchMeusItens() async {
+    final response = await _get('/itens/meus');
+    _checkResponse(response, 200, 'Não foi possível carregar seus itens.');
+    return (_decode(response) as List<dynamic>)
+        .map((json) => ApiItemMeu.fromJson(json as Map<String, dynamic>))
+        .toList();
+  }
+
+  Future<List<ApiItem>> fetchItensSalvos() async {
+    final response = await _get('/itens/salvos');
+    _checkResponse(response, 200, 'Não foi possível carregar os itens salvos.');
+    return (_decode(response) as List<dynamic>)
+        .map((json) => ApiItem.fromJson(json as Map<String, dynamic>))
+        .toList();
+  }
+
+  Future<void> alterarItemSalvo(String id, {required bool salvar}) async {
+    final uri = Uri.parse('$baseUrl/itens/${Uri.encodeComponent(id)}/salvo');
+    final response = await _send(() => salvar
+        ? _client.put(uri, headers: _headers)
+        : _client.delete(uri, headers: _headers));
+    _checkResponse(response, 204, 'Não foi possível alterar o item salvo.');
+  }
+
+  Future<void> resolverPerdido(String id) async {
+    final response = await _post('/itens/${Uri.encodeComponent(id)}/resolver', {});
+    _checkResponse(response, 200, 'Não foi possível resolver o item.');
+  }
+
+  Future<List<ApiCorrespondencia>> fetchCorrespondencias(String itemId) async {
+    final response = await _get('/itens/${Uri.encodeComponent(itemId)}/correspondencias');
+    _checkResponse(response, 200, 'Não foi possível carregar correspondências.');
+    return (_decode(response) as List<dynamic>)
+        .map((json) => ApiCorrespondencia.fromJson(json as Map<String, dynamic>))
+        .toList();
+  }
+
   Future<List<ApiComentario>> fetchComentarios(String itemId) async {
     final response = await _get('/itens/${Uri.encodeComponent(itemId)}/comentarios');
     _checkResponse(response, 200, response.statusCode == 409
@@ -569,9 +630,14 @@ class ApiService {
         .toList();
   }
 
-  Future<ApiComentario> criarComentario(String itemId, String texto) async {
+  Future<ApiComentario> criarComentario(
+    String itemId,
+    String texto, {
+    String? respostaA,
+  }) async {
     final response = await _post('/itens/${Uri.encodeComponent(itemId)}/comentarios', {
       'texto': texto,
+      'respostaA': ?respostaA,
     });
     _checkResponse(response, 201, response.statusCode == 409
         ? 'O item foi resolvido e não aceita comentários.'

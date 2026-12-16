@@ -105,6 +105,23 @@ class ComentarioMongoTest {
     }
 
     @Test
+    void respondeSomenteAComentariosPrincipaisDoMesmoItem() throws Exception {
+        Item item = registrar("perdido-respostas", Tipo.PERDIDO, Status.ABERTO);
+        Item outro = registrar("perdido-respostas-outro", Tipo.PERDIDO, Status.ABERTO);
+        String pai = comId(postar(item.id(), "{\"texto\":\"Vi o item na portaria\"}"));
+        String corpo = "{\"texto\":\"Obrigado pela informação\",\"respostaA\":\"%s\"}";
+        String resposta = comId(postar(item.id(), corpo.formatted(pai))
+                .andExpect(jsonPath("$.respostaA").value(pai)));
+
+        postar(outro.id(), corpo.formatted(pai)).andExpect(status().isBadRequest());
+        postar(item.id(), corpo.formatted(resposta)).andExpect(status().isBadRequest());
+        mvc.perform(get(BASE, item.id()).header(HttpHeaders.AUTHORIZATION, AUTORIZACAO))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[2].id").value(resposta))
+                .andExpect(jsonPath("$[2].respostaA").value(pai));
+    }
+
+    @Test
     void rejeitaTextoEmBrancoEItemInexistente() throws Exception {
         Item item = registrar("perdido-sem-comentario", Tipo.PERDIDO, Status.ABERTO);
         postar(item.id(), "{\"texto\":\"   \"}").andExpect(status().isBadRequest());
@@ -112,6 +129,11 @@ class ComentarioMongoTest {
         mvc.perform(get(BASE, "item-inexistente").header(HttpHeaders.AUTHORIZATION, AUTORIZACAO))
                 .andExpect(status().isNotFound());
         assertEquals(0, comentarios.findByItemIdOrderByCriadoEmAsc(item.id()).size());
+    }
+
+    private String comId(ResultActions resposta) throws Exception {
+        String json = resposta.andExpect(status().isCreated()).andReturn().getResponse().getContentAsString();
+        return com.jayway.jsonpath.JsonPath.read(json, "$.id");
     }
 
     private ResultActions postar(String id, String json) throws Exception {

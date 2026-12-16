@@ -31,6 +31,7 @@ import undf.achados_api.repository.ComentarioRepository;
 import undf.achados_api.repository.ItemRepository;
 import undf.achados_api.repository.NotificacaoRepository;
 import undf.achados_api.repository.UsuarioRepository;
+import undf.achados_api.service.ItensPerfilService;
 import undf.achados_api.storage.ImagemStorageService;
 
 @RestController
@@ -57,6 +58,7 @@ public class UsuarioController {
     private final ComentarioRepository comentarios;
     private final PasswordEncoder encoder;
     private final ImagemStorageService imagens;
+    private final ItensPerfilService itensPerfil;
 
     public UsuarioController(
             UsuarioRepository usuarios,
@@ -64,13 +66,15 @@ public class UsuarioController {
             NotificacaoRepository notificacoes,
             ComentarioRepository comentarios,
             PasswordEncoder encoder,
-            ImagemStorageService imagens) {
+            ImagemStorageService imagens,
+            ItensPerfilService itensPerfil) {
         this.usuarios = usuarios;
         this.itens = itens;
         this.notificacoes = notificacoes;
         this.comentarios = comentarios;
         this.encoder = encoder;
         this.imagens = imagens;
+        this.itensPerfil = itensPerfil;
     }
 
     @GetMapping("/me")
@@ -157,6 +161,7 @@ public class UsuarioController {
         imagens.excluir(usuario.fotoPerfil());
         usuarios.deleteById(usuario.id());
         comentarios.deleteByAutorId(usuario.id());
+        itensPerfil.excluirSalvosDaConta(usuario.id(), idsItens);
     }
 
     private Usuario buscarUsuario(String id) {

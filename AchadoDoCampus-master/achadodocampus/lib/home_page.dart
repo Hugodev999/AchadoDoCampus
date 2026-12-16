@@ -10,6 +10,7 @@ import 'estruturas/arvore_cadastro.dart';
 import 'estruturas/pilha_buscas.dart';
 import 'found_item_page.dart';
 import 'home_feed_page.dart';
+import 'itens_perfil_repository.dart';
 import 'lost_item_page.dart';
 import 'search_page.dart';
 import 'notifications_page.dart';
@@ -52,6 +53,7 @@ class HomePage extends StatefulWidget {
 class _HomePageState extends State<HomePage> {
   final ApiService _api = ApiService();
   final PilhaBuscas _historicoBuscas = PilhaBuscas();
+  final ItensPerfilViewModel _itens = ItensPerfilViewModel();
   int _selectedNavigationIndex = 0;
   int _feedRefresh = 0;
   int _unreadNotificationCount = 0;
@@ -66,6 +68,13 @@ class _HomePageState extends State<HomePage> {
     super.initState();
     _loadStats(showSpinner: false);
     _loadUnreadNotificationCount();
+    _itens.carregarSalvos();
+  }
+
+  @override
+  void dispose() {
+    _itens.dispose();
+    super.dispose();
   }
 
   Future<void> _loadStats({bool showSpinner = true}) async {
@@ -119,18 +128,27 @@ class _HomePageState extends State<HomePage> {
   }
 
   Future<void> _openProfile({bool abrirReivindicacoes = false}) async {
-    final deleted = await Navigator.push<bool>(
+    _itens.carregarMeus();
+    final destino = await Navigator.push<int>(
       context,
-      MaterialPageRoute<bool>(
-        builder: (_) => ProfilePage(
+      MaterialPageRoute<int>(
+        builder: (profileContext) => ProfilePage(
           onLogout: _logout,
           abrirReivindicacoes: abrirReivindicacoes,
+          itens: _itens,
+          onDashboard: () => Navigator.pop(profileContext, 4),
+          navegacao: _DashboardNavigation(
+            selectedIndex: 0,
+            unreadCount: _unreadNotificationCount,
+            onSelect: (index) => Navigator.pop(profileContext, index),
+            onPublish: () => Navigator.pop(profileContext, 2),
+          ),
         ),
       ),
     );
     if (!mounted) return;
-    if (deleted == true) {
-      _logout();
+    if (destino != null) {
+      _selectNavigationItem(destino);
     } else {
       setState(() {});
     }
@@ -177,7 +195,7 @@ class _HomePageState extends State<HomePage> {
           4 => _buildDashboard(),
           _ => HomeFeedPage(
             key: ValueKey(_feedRefresh),
-            onPublish: _showAddItemModal,
+            itens: _itens,
             onProfile: _openProfile,
           ),
         },

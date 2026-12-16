@@ -117,6 +117,24 @@ class ItemApiTest {
     }
 
     @Test
+    void correspondenciaDePerdidoExibeSomenteDadosPublicos() throws Exception {
+        Item perdido = new Item("p1", "u1", "Aluno", Tipo.PERDIDO, "Mochila perdida",
+                "", "biblioteca", "Acessorios", Status.ABERTO, Instant.now(),
+                List.of(), List.of(), null, null, null, null, null);
+        when(itens.findById("p1")).thenReturn(Optional.of(perdido));
+        when(itens.findByTipoAndStatusAndCriadoEmBetweenOrderByCriadoEmDesc(
+                eq(Tipo.ENCONTRADO), eq(Status.DISPONIVEL), any(), any())).thenReturn(List.of(ACHADO));
+
+        mvc.perform(get("/itens/p1/correspondencias").header(HttpHeaders.AUTHORIZATION, "Bearer usuario"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].id").value("i1"))
+                .andExpect(jsonPath("$[0].local").value("Biblioteca"))
+                .andExpect(jsonPath("$[0].mesmoLocal").value(true))
+                .andExpect(jsonPath("$[0].imagens").doesNotHaveJsonPath())
+                .andExpect(jsonPath("$[0].marca").doesNotHaveJsonPath());
+    }
+
+    @Test
     void somenteEquipeAcessaDetalheCompletoEUrlPrivada() throws Exception {
         when(itens.findById("i1")).thenReturn(Optional.of(ACHADO));
         mvc.perform(get("/itens/i1/completo").header(HttpHeaders.AUTHORIZATION, "Bearer usuario"))
