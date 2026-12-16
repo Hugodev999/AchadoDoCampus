@@ -89,3 +89,8 @@
 
 - O feed e o detalhe oferecem reivindicação para achados com status `DISPONIVEL`. Achados anteriores ao protocolo continuam consultáveis pela visão pública.
 - Passaram os 15 testes Flutter e os 27 testes da API com MongoDB 8.0. A análise Flutter terminou sem erros ou avisos, com 20 apontamentos informativos.
+
+## Apresentação final (15/12/2026)
+
+- [Seis slides e notas](https://chatgpt.com/space/page_572c3d95d3408191aaa946b97360f0c2) conferidos com o app e a API em `16ead9d`. Incluem sugestão de achado, comentários, perfil e fluxo de reserva e entrega.
+- O cadastro valida formato e unicidade do e-mail, sem restringir o domínio. O painel calcula a razão entre registros de achados e de perdidos, não a proporção de devoluções.
